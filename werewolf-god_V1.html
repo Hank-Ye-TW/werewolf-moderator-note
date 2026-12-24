@@ -707,7 +707,7 @@ function fbSyncFull(){
   var seatOf={};Object.keys(G.seatPerson||{}).forEach(function(n){seatOf[G.seatPerson[n]]=+n;});
   seatPeople(G).forEach(function(x){var c=claimOf(x.pid);if(!c)return;
     if(x.kind==='watch'||G.phase==='over'||(seatOf[x.pid]!=null&&dead[seatOf[x.pid]]))if(uids.indexOf(c.uid)<0)uids.push(c.uid);});
-  var doc={gameId:G.id,uids:uids,roles:roles,names:G.names||{},dead:Object.keys(dead).map(Number),over:G.phase==='over',winner:G.winner||''};
+  var doc={gameId:G.id,uids:uids,roles:roles,names:G.names||{},dead:Object.keys(dead).map(Number),over:G.phase==='over',winner:G.winner||'',code:watchActive(G)?G.watchCode:''};
   var s=JSON.stringify(doc);if(s===FB_FULLP)return;FB_FULLP=s;doc.ts=Date.now();
   Promise.resolve(FB.setDocIn('full',String(G.id),doc)).catch(function(){FB_FULLP=null;});
 }

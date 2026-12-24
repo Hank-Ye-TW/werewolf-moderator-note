@@ -94,7 +94,7 @@ button[disabled]{opacity:.5}
 <main id="app"><header><h1>🐺 狼人殺・場上資訊</h1><div class="sub">等待上帝開局…</div></header></main>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import {getFirestore,doc,onSnapshot,getDoc,setDoc,collection,query,where,orderBy,limit} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,doc,onSnapshot,getDoc,setDoc,deleteDoc,collection,query,where,orderBy,limit} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 var app=initializeApp({
   apiKey:"AIzaSyDVWEnINOZf2bGuC7SxHm4_JOqJGq6AixQ",
@@ -163,6 +163,8 @@ function ensureFull(){
     FUN=null;FKEY='';if(FTRY<8){FTRY++;FTMR=setTimeout(function(){ensureFull();render();},3000);}
   });
 }
+function fullOk(g){try{return !!(JSON.parse(localStorage.getItem('wwFullOk')||'{}'))[g];}catch(e){return false;}}
+function setFullOk(g){try{var o=JSON.parse(localStorage.getItem('wwFullOk')||'{}');o[g]=1;localStorage.setItem('wwFullOk',JSON.stringify(o));}catch(e){}}
 function cardBody(c){
   return '<div class="rname">'+esc(c.roleName)+'</div><div class="rcamp">'+esc(c.campLabel)+'</div>'+(c.notes||[]).map(function(x){return '<div class="rnote">'+esc(x)+'</div>';}).join('');
 }
@@ -222,7 +224,7 @@ function claimPanel(){
   }
   if(AUTHERR)return '<section class="card claim"><h2>入座</h2><p class="muted">'+esc(AUTHERR)+'</p></section>';
   if(!UID)return '<section class="card claim"><h2>入座</h2><p class="muted">連線中…</p></section>';
-  if(mine){return '<section class="card claim"><h2>✅ 已入座：'+esc(mine.name)+'</h2><p class="muted">'+(((SEAT.people||[]).filter(function(x){return x.pid===mine.pid;})[0]||{}).kind==='watch'?'你是旁觀者。':'等待上帝分配身分…')+'　不是你？請找上帝解除綁定。</p></section>';}
+  if(mine){return '<section class="card claim"><h2>✅ 已入座：'+esc(mine.name)+'</h2><div class="row" style="margin-bottom:8px"><button data-cunbind="1">不是我，重新選</button></div><p class="muted">'+(((SEAT.people||[]).filter(function(x){return x.pid===mine.pid;})[0]||{}).kind==='watch'?'你是旁觀者。':'等待上帝分配身分…')+'　不是你？請找上帝解除綁定。</p></section>';}
   var people=SEAT.people||[],byPid={};people.forEach(function(x){byPid[x.pid]=x;});
   var taken=function(pid){return !!CLAIMS[SEAT.gameId+'_'+pid];};
   var h='<section class="card claim"><h2>🐺 本局入座</h2><p class="muted">上帝已開放入座，請選擇你是誰：</p>';
@@ -302,9 +304,7 @@ function renderLive(app){
   renderLive0(app);
   try{ensureDeal();ensureFull();}catch(e){}
   var pre=claimPanel()+cardPanel()+mvpPanel();
-  var post=fullPanel();
   if(pre)app.insertAdjacentHTML('afterbegin',pre);
-  if(post)app.insertAdjacentHTML('beforeend',post);
 }
 function renderLive0(app){
   if(!P){app.innerHTML='<header><h1>🐺 狼人殺・場上資訊</h1><div class="sub">'+(ERR?esc(ERR):'等待上帝開局…')+'</div></header>';return;}
@@ -454,10 +454,25 @@ function watchStart(code){
   },function(err){WD=null;WERR='觀戰碼無效或已關閉';if(TAB==='watch')render();});
 }
 function renderWatch(app){
+  try{ensureDeal();ensureFull();}catch(e){}
+  var mw=myClaim();
+  if(mw&&FULL&&needFull()){
+    if(!fullOk(mw.gameId)){
+      var spec=mw.kind==='watch';
+      app.innerHTML='<header><h1>👁 觀戰</h1></header><section class="card"><h2>'+esc(mw.name)+'，你已有這局的完整資訊權限</h2><p>請問你要得知這局完整資料嗎？</p><p class="muted">看了之後就會知道所有人的身分'+(spec?'。':'，之後也不能反悔。')+'</p><div class="row" style="margin-top:12px"><button data-fno="1">先不要</button><button class="cbtn pri" data-fyes="1">我要看</button></div></section>';
+      return;
+    }
+    if(FULL.code){
+      if(WC!==FULL.code)watchStart(FULL.code);
+      if(WC&&WD&&WD.rv){try{app.innerHTML=rvPage({no:null,boardName:WD.boardName,created:WD.created,players:WD.players,winner:WD.winner},WD.rv,{noBack:true});return;}catch(e){}}
+      app.innerHTML='<header><h1>👁 觀戰</h1></header><section class="card"><p class="muted">載入中…</p></section>';return;
+    }
+    app.innerHTML='<header><h1>👁 觀戰</h1></header><section class="card"><p class="muted">上帝目前關閉了觀戰碼，以下是簡易身分名單；請上帝重新開啟觀戰碼可看完整紀錄。</p></section>'+fullPanel();return;
+  }
   if(WC&&WD&&WD.rv){
     try{app.innerHTML=rvPage({no:null,boardName:WD.boardName,created:WD.created,players:WD.players,winner:WD.winner},WD.rv,{noBack:true});return;}catch(e){WERR='資料顯示失敗';}
   }
-  var h='<header><h1>👁 觀戰</h1><div class="sub">出局後向上帝索取 6 碼觀戰碼，輸入即可看完整資訊</div></header><section class="card"><div class="row"><input id="wcode" maxlength="6" autocomplete="off" autocapitalize="characters" value="'+esc(WCODE)+'" style="font:900 1.4rem monospace;letter-spacing:.2em;text-transform:uppercase;width:9em;padding:6px 10px;border-radius:10px;border:1px solid var(--line,#ccc)"><button data-wgo="1">進入</button></div>'+(WERR?'<div class="empty" style="color:#c0392b">'+esc(WERR)+'</div>':(WC?'<div class="empty">連線中…</div>':''))+'</section>';
+  var h='<header><h1>👁 觀戰</h1><div class="sub">旁觀、出局或賽後綁定名字的人會自動進入；其他人向上帝索取 6 碼觀戰碼</div></header><section class="card"><div class="row"><input id="wcode" maxlength="6" autocomplete="off" autocapitalize="characters" value="'+esc(WCODE)+'" style="font:900 1.4rem monospace;letter-spacing:.2em;text-transform:uppercase;width:9em;padding:6px 10px;border-radius:10px;border:1px solid var(--line,#ccc)"><button data-wgo="1">進入</button></div>'+(WERR?'<div class="empty" style="color:#c0392b">'+esc(WERR)+'</div>':(WC?'<div class="empty">連線中…</div>':''))+'</section>';
   app.innerHTML=h;
 }
 function render(){
@@ -479,6 +494,9 @@ document.addEventListener('click',function(e){
   if(el=q('[data-cpick]')){CPEND=el.getAttribute('data-cpick');CMSG='';render();return;}
   if(el=q('[data-cok]')){doClaim(el.getAttribute('data-cok'));return;}
   if(q('[data-ccancel]')){CPEND=null;render();return;}
+  if(q('[data-cunbind]')){var mc=myClaim();if(mc&&SEAT&&SEAT.open){deleteDoc(doc(db,'claims',mc.gameId+'_'+mc.pid)).then(function(){MYP=null;try{localStorage.removeItem('wwMe');}catch(e){}PICKALL=true;CPEND=null;CMSG='';render();}).catch(function(){CMSG='無法取消，請找上帝處理。';render();});}return;}
+  if(q('[data-fno]')){TAB='live';render();return;}
+  if(q('[data-fyes]')){var mf=myClaim();if(mf)setFullOk(mf.gameId);render();return;}
   if(q('[data-draw]')){var mm=myClaim();if(mm&&UID&&P&&P.drawerPid===mm.pid&&DRAWN!==mm.pid){DRAWN=mm.pid;setDoc(doc(db,'req',String(mm.gameId)),{gameId:mm.gameId,pid:mm.pid,uid:UID,ts:Date.now()}).catch(function(){DRAWN='';render();});render();}return;}
   if(el=q('[data-mvp]')){var m2=myClaim();if(m2&&UID){var tg=el.getAttribute('data-mvp');setDoc(doc(db,'mvp',m2.gameId+'_'+m2.pid),{gameId:m2.gameId,voter:m2.pid,target:tg,uid:UID,ts:Date.now()}).then(function(){MYV[m2.gameId+'_'+m2.pid]=tg;render();}).catch(function(){});}return;}
   if(q('[data-cother]')){PICKALL=true;render();return;}
