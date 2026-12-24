@@ -78,6 +78,15 @@ button[disabled]{opacity:.5}
 .status{position:fixed;right:12px;top:calc(8px + env(safe-area-inset-top));font-size:.78rem;padding:2px 10px;border-radius:99px;background:var(--okbg);color:var(--ok)}
 .status.off{background:var(--goldbg);color:var(--gold)}
 .win{text-align:center;font-weight:800;font-size:1.3rem;padding:14px;border-radius:16px;background:var(--accbg);color:var(--acc);margin:14px 0}
+.claim h2{margin:0 0 6px;font-size:1.1rem}.cchip{display:flex;justify-content:space-between;align-items:center;width:100%;margin:6px 0;padding:12px 14px;text-align:left;border-radius:12px;font-weight:600}.cchip.me{border:2px solid var(--acc);background:var(--accbg);cursor:default}.cbtn.pri{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}.cwarn{background:#fff3cd;color:#5c4400;border-radius:10px;padding:8px 12px;margin:8px 0}
+.holdbox{position:relative;max-width:300px;margin:8px auto;min-height:150px;border-radius:18px;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:pointer}
+.holdbox .cover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--acc);color:#fff;font-weight:800;font-size:1.2rem;border-radius:18px}
+.holdbox .face{visibility:hidden;margin:0;max-width:none;min-height:150px;display:flex;flex-direction:column;justify-content:center}
+.holdbox.show .face{visibility:visible}.holdbox.show .cover{display:none}
+.rcard{border-radius:18px;padding:22px 16px;text-align:center;border:2px solid var(--line)}
+.rcard .rname{font-size:2rem;font-weight:800}.rcard .rcamp{font-size:1.05rem;margin-top:6px;font-weight:600}.rcard .rnote{font-size:.85rem;margin-top:8px;opacity:.85}
+.rcard.good{background:#e4f1ea;color:#1d4d35}.rcard.evil{background:#f7dcd8;color:#7a1f14}.rcard.third{background:#ece3f5;color:#4a2a73}.rcard.tbd{background:#fbf0d9;color:#6b4a0a}
+.cbtn.big{width:100%;padding:16px;font-size:1.1rem}.shuf{font-weight:700;animation:shuf 0.6s infinite alternate}@keyframes shuf{from{transform:rotate(-3deg)}to{transform:rotate(3deg)}}
 </style>
 </head>
 <body>
@@ -85,7 +94,8 @@ button[disabled]{opacity:.5}
 <main id="app"><header><h1>🐺 狼人殺・場上資訊</h1><div class="sub">等待上帝開局…</div></header></main>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import {getFirestore,doc,onSnapshot,getDoc,collection,query,orderBy,limit} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,doc,onSnapshot,getDoc,setDoc,collection,query,where,orderBy,limit} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 var app=initializeApp({
   apiKey:"AIzaSyDVWEnINOZf2bGuC7SxHm4_JOqJGq6AixQ",
   authDomain:"werewolf-game-soymilk.firebaseapp.com",
@@ -95,14 +105,144 @@ var app=initializeApp({
   appId:"1:267788587461:web:6932c7ea6ee1c0b9813bac"
 });
 var db=getFirestore(app);
+var auth=getAuth(app);
 var WC=null,WD=null,WERR=null,WUNSUB=null,WCODE='';try{WCODE=localStorage.getItem('wwWatch')||'';}catch(e){}
 var P=null,ME=null,ERR=null,LASTGAME=null,TAB='live',REV=[],REVERR=null,REVID=null;
 var $=function(s){return document.querySelector(s);};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
 try{ME=+localStorage.getItem('wwview.me')||null;}catch(e){}
+/* ---- 入座綁定 ---- */
+var UID=null,AUTHP=null,AUTHERR=null,SEAT=null,CLAIMS={},CGID=null,CUNSUB=null,MYP=null,CMSG='',CPEND=null,PICKALL=false,CBUSY=false,HAD={};
+try{MYP=JSON.parse(localStorage.getItem('wwMe')||'null');}catch(e){}
+onAuthStateChanged(auth,function(u){UID=u?u.uid:null;if(u)watchClaims();render();});
+function ensureAuth(){
+  if(AUTHP)return AUTHP;
+  AUTHP=signInAnonymously(auth).catch(function(e){AUTHERR='無法連線（'+(e&&e.code?e.code:'登入失敗')+'）';AUTHP=null;render();});
+  return AUTHP;
+}
+function curGid(){return SEAT&&SEAT.open?SEAT.gameId:(P&&P.gameId)||null;}
+var CKEY='';
+function watchClaims(){
+  var g=curGid();if(!UID||g==null)return;
+  var opn=!!(SEAT&&SEAT.open),key=g+'|'+opn+'|'+UID;if(CKEY===key)return;
+  if(CUNSUB){try{CUNSUB();}catch(e){}}
+  CKEY=key;CGID=g;if(!opn)CLAIMS=CLAIMS;else CLAIMS={};
+  var q0=opn?query(collection(db,'claims'),where('gameId','==',g)):query(collection(db,'claims'),where('gameId','==',g),where('uid','==',UID));
+  CUNSUB=onSnapshot(q0,function(snap){
+    CLAIMS={};snap.forEach(function(d){CLAIMS[d.id]=d.data();});
+    var m=myClaim();if(m)HAD[g]=true;
+    ensureDeal();render();
+  },function(){CLAIMS={};});
+}
+function myClaim(){
+  if(!UID)return null;var g=CGID,r=null;
+  Object.keys(CLAIMS).forEach(function(k){var c=CLAIMS[k];if(c&&c.uid===UID&&c.gameId===g)r=c;});
+  return r;
+}
+/* ---- 身分卡 / 抽牌 / 完整資訊 / MVP ---- */
+var DEAL=null,DUNSUB=null,DKEY='',RTIMER=null,DRAWN='',FULL=null,FUN=null,FKEY='',FTRY=0,FTMR=null,MYV={};
+function seenRev(g){try{return (JSON.parse(localStorage.getItem('wwRev')||'{}'))[g]||0;}catch(e){return 0;}}
+function setSeen(g,r){try{var o=JSON.parse(localStorage.getItem('wwRev')||'{}');o[g]=r;localStorage.setItem('wwRev',JSON.stringify(o));}catch(e){}}
+function ensureDeal(){
+  var m=myClaim(),key=m?(m.gameId+'_'+m.pid):'';
+  if(key===DKEY)return;DKEY=key;if(DUNSUB){try{DUNSUB();}catch(e){}DUNSUB=null;}DEAL=null;
+  if(!key)return;
+  DUNSUB=onSnapshot(doc(db,'deal',key),function(s){DEAL=s.exists()?s.data():null;render();},function(){DEAL=null;});
+}
+function needFull(){
+  var m=myClaim();if(!m||!P)return false;
+  if(m.kind==='watch'||P.phase==='over')return true;
+  return !!(DEAL&&isOut(P,DEAL.seat));
+}
+function ensureFull(){
+  var m=myClaim(),key=(m&&needFull())?String(m.gameId):'';
+  if(key===FKEY)return;
+  if(FUN){try{FUN();}catch(e){}FUN=null;}FKEY=key;FULL=null;if(FTMR){clearTimeout(FTMR);FTMR=null;}
+  if(!key)return;
+  FUN=onSnapshot(doc(db,'full',key),function(s){FULL=s.exists()?s.data():null;FTRY=0;render();},function(){
+    FUN=null;FKEY='';if(FTRY<8){FTRY++;FTMR=setTimeout(function(){ensureFull();render();},3000);}
+  });
+}
+function cardBody(c){
+  return '<div class="rname">'+esc(c.roleName)+'</div><div class="rcamp">'+esc(c.campLabel)+'</div>'+(c.notes||[]).map(function(x){return '<div class="rnote">'+esc(x)+'</div>';}).join('');
+}
+function cardPanel(){
+  var m=myClaim();if(!m||!P)return '';
+  var h='';
+  if(P.drawerPid&&m.pid===P.drawerPid){
+    h+='<section class="card"><h2>🃏 輪到你抽牌</h2>'+(DRAWN===P.drawerPid?'<p class="shuf">抽牌中…已送出，請等候上帝確認。</p>':'<button class="cbtn pri big" data-draw="1">開始抽牌</button>')+'</section>';
+  }
+  if(DEAL){
+    var seen=seenRev(DEAL.gameId),upd=seen&&DEAL.rev>seen;
+    h+='<section class="card mycard"><h2>你的身分　<small>'+DEAL.seat+' 號'+(DEAL.name?'・'+esc(DEAL.name):'')+'</small></h2>'+
+      (upd?'<p class="cwarn">身分已更新，請重新查看。</p>':'')+
+      '<div class="holdbox" data-hold="'+DEAL.rev+'"><div class="cover">按住查看身分</div><div class="face rcard '+esc(DEAL.camp)+'">'+cardBody(DEAL)+'</div></div>'+
+      '<p class="muted" style="margin:8px 0 0">按住才會顯示，放開或 5 秒後自動隱藏。'+(window.innerWidth>700?'　（螢幕較大，建議用手機或把螢幕立起來看）':'')+'</p></section>';
+  }else if(P.phase==='play'&&P.stage==='deal'){h+='<section class="card"><h2>身分分配中</h2><p class="muted">等待上帝發牌…</p></section>';}
+  return h;
+}
+function fullPanel(){
+  if(!FULL||!P)return '';
+  var h='<section class="card"><h2>完整資訊'+(FULL.over?'（賽後）':'')+'</h2>';
+  var dead={};(FULL.dead||[]).forEach(function(n){dead[n]=1;});
+  var ns=Object.keys(FULL.roles||{}).map(Number).sort(function(a,b){return a-b;});
+  h+=ns.map(function(n){var r=FULL.roles[n];return '<div class="rs'+(dead[n]?' dead':'')+'"><span class="rno">'+n+'</span><div><div class="rnm">'+(esc((FULL.names||{})[n])||'&nbsp;')+'</div></div><div class="rr"><span class="rchip c-'+(r.c==='evil'?'wolf':(r.c==='third'?'third':'good'))+'">'+esc(r.r)+'</span></div></div>';}).join('');
+  return h+'</section>';
+}
+function mvpPanel(){
+  var m=myClaim();if(!P)return '';
+  if(P.mvpRes)return '<section class="card"><h2>🏆 MVP</h2><p>'+(P.mvpRes.none?'沒有人過半，本局沒有 MVP。':'<b>'+P.mvpRes.names.map(esc).join('、')+'</b>')+'</p></section>';
+  if(!P.mvpOpen||!m||m.kind==='watch')return '';
+  var cur=MYV[m.gameId+'_'+m.pid];
+  var h='<section class="card"><h2>🏆 MVP 投票</h2><p class="muted">可以投自己，也可以不投。需過半才有 MVP。'+(cur!==undefined?'　已送出，可更改。':'')+'</p>';
+  h+=(P.mvpList||[]).map(function(x){return '<button class="cchip'+(cur===x.pid?' me':'')+'" data-mvp="'+esc(x.pid)+'"><span>'+esc(x.name)+'</span></button>';}).join('');
+  h+='<button class="cchip'+(cur===''?' me':'')+'" data-mvp=""><span>不投（棄票）</span></button></section>';
+  return h;
+}
+function persistMe(pid,name){MYP={pid:pid,name:name};try{localStorage.setItem('wwMe',JSON.stringify(MYP));}catch(e){}}
+function doClaim(pid){
+  if(CBUSY||!UID||!SEAT)return;
+  var pe=(SEAT.people||[]).filter(function(x){return x.pid===pid;})[0];if(!pe)return;
+  CBUSY=true;CMSG='';
+  var g=SEAT.gameId,id=g+'_'+pid;
+  setDoc(doc(db,'claims',id),{gameId:g,pid:pid,name:pe.name,kind:pe.kind||'play',uid:UID,ts:Date.now()}).then(function(){
+    persistMe(pid,pe.name);CPEND=null;PICKALL=false;CBUSY=false;render();
+  }).catch(function(e){
+    CBUSY=false;CPEND=null;CMSG='「'+pe.name+'」已被綁定或入座已關閉，請找上帝處理。';
+    try{setDoc(doc(db,'attempts',g+'_'+pid+'_'+UID),{gameId:g,pid:pid,uid:UID,ts:Date.now()}).catch(function(){});}catch(e2){}
+    render();
+  });
+}
+function claimPanel(){
+  var open=SEAT&&SEAT.open,mine=myClaim();
+  if(!open){
+    var g=P&&P.gameId;
+    if(!mine&&g!=null&&HAD[g]&&UID)return '<section class="card claim"><h2>入座</h2><p class="muted">你的綁定已被上帝解除，請等候重新開放入座。</p></section>';
+    return '';
+  }
+  if(AUTHERR)return '<section class="card claim"><h2>入座</h2><p class="muted">'+esc(AUTHERR)+'</p></section>';
+  if(!UID)return '<section class="card claim"><h2>入座</h2><p class="muted">連線中…</p></section>';
+  if(mine){return '<section class="card claim"><h2>✅ 已入座：'+esc(mine.name)+'</h2><p class="muted">'+(((SEAT.people||[]).filter(function(x){return x.pid===mine.pid;})[0]||{}).kind==='watch'?'你是旁觀者。':'等待上帝分配身分…')+'　不是你？請找上帝解除綁定。</p></section>';}
+  var people=SEAT.people||[],byPid={};people.forEach(function(x){byPid[x.pid]=x;});
+  var taken=function(pid){return !!CLAIMS[SEAT.gameId+'_'+pid];};
+  var h='<section class="card claim"><h2>🐺 本局入座</h2><p class="muted">上帝已開放入座，請選擇你是誰：</p>';
+  if(CMSG)h+='<p class="cwarn">'+esc(CMSG)+'</p>';
+  if(CPEND&&byPid[CPEND]){h+='<p style="font-weight:700;margin:10px 0">你是「'+esc(byPid[CPEND].name)+'」嗎？</p><div class="row"><button class="cbtn pri" data-cok="'+esc(CPEND)+'">確認</button><button data-ccancel="1">取消</button></div></section>';return h;}
+  var me=MYP&&byPid[MYP.pid]&&!taken(MYP.pid)?MYP:null;
+  if(me&&!PICKALL){h+='<div class="cchip me"><span>'+esc(byPid[me.pid].name)+'</span><span class="muted">前回記憶</span></div><div class="row" style="margin-top:8px"><button class="cbtn pri" data-cok="'+esc(me.pid)+'">我是'+esc(byPid[me.pid].name)+'，確認</button><button data-cother="1">不是我，重新選</button></div></section>';return h;}
+  h+=people.map(function(x){var t=taken(x.pid);return '<button class="cchip" '+(t?'disabled':'data-cpick="'+esc(x.pid)+'"')+'><span>'+esc(x.name)+(x.kind==='watch'?'　<small>旁觀</small>':'')+'</span><span class="muted">'+(t?'已綁定':'')+'</span></button>';}).join('');
+  return h+'</section>';
+}
+onSnapshot(doc(db,'seat','current'),function(snap){
+  SEAT=snap.exists()?snap.data():null;
+  if(SEAT&&SEAT.open)ensureAuth();
+  watchClaims();
+  render();
+},function(){SEAT=null;});
 function stageText(p){
   if(p.phase==='over')return '本局結束';
   if(p.phase==='setup'||!p.day)return '尚未開局';
+  if(p.stage==='deal')return '身分分配中';
   if(p.stage==='night')return '第 '+p.day+' 夜';
   if(p.stage==='sheriff')return '警長競選';
   if(p.stage==='dawn')return '天亮了';
@@ -159,10 +299,18 @@ function pubDaysHTML(p){
   return h+'</section>';
 }
 function renderLive(app){
+  renderLive0(app);
+  try{ensureDeal();ensureFull();}catch(e){}
+  var pre=claimPanel()+cardPanel()+mvpPanel();
+  var post=fullPanel();
+  if(pre)app.insertAdjacentHTML('afterbegin',pre);
+  if(post)app.insertAdjacentHTML('beforeend',post);
+}
+function renderLive0(app){
   if(!P){app.innerHTML='<header><h1>🐺 狼人殺・場上資訊</h1><div class="sub">'+(ERR?esc(ERR):'等待上帝開局…')+'</div></header>';return;}
   if(P.phase==='setup'){app.innerHTML='<header><h1>🐺 狼人殺・場上資訊</h1><div class="sub">等待上帝開局…</div></header>';return;}
   var p=P,h='<header><h1>🐺 '+(esc(p.boardName)||'狼人殺')+'</h1><div class="sub">'+p.players+' 人局・只顯示白天公開資訊</div><span class="stage">'+stageText(p)+'</span></header>';
-  if(p.phase==='over'&&p.winner)h+='<div class="win">'+({good:'好人陣營勝利',wolf:'狼人陣營勝利',third:'第三方勝利'}[p.winner]||'本局結束')+'</div>';
+  if(p.phase==='over'&&p.winner)h+='<div class="win">'+({good:'好人陣營勝利',wolf:'狼人陣營勝利',third:'第三方勝利',abort:'提前結束'}[p.winner]||'本局結束')+'</div>';
   h+='<section class="card"><h2>座位'+(ME?'（你是 '+ME+' 號）':'')+'</h2><div class="seats">'+seatsHTML(p)+'</div>'+
      '<p class="muted" style="margin:10px 0 0">'+(ME?'再點一下自己的座位可取消標記。':'點選你的座位，之後可快速辨識（只存在這支手機上）。')+'</p></section>';
   if(p.sheriff!=null||p.badgeLost||(p.cand||[]).length){
@@ -224,9 +372,9 @@ function rvVoteHTML(R,v){
 }
 function rvPage(g,R,o){
   o=o||{};
-  var w={good:'好人陣營勝利',wolf:'狼人陣營勝利',third:'第三方勝利'}[g.winner]||(o.noBack?'進行中':'本局結束');
-  var wc={good:'good',wolf:'wolf',third:'third'}[g.winner]||'good';
-  var h='<header><h1>'+(g.no!=null?'第 '+g.no+' 局　':'')+esc(g.boardName||'賽後回顧')+'</h1><div class="sub">'+fmtD(g.created)+'・'+g.players+' 人・共 '+R.days.length+' 天</div><div class="win" style="background:var(--'+wc+'bg);color:var(--'+wc+')">'+esc(w)+'</div></header>'+(o.noBack?'<div class="row" style="margin:8px 0"><button data-wleave="1">離開觀戰</button></div>':'<div class="row" style="margin:8px 0"><button data-back="1">← 返回過往</button></div>')+'';
+  var w={good:'好人陣營勝利',wolf:'狼人陣營勝利',third:'第三方勝利',abort:'提前結束'}[g.winner]||(o.noBack?'進行中':'本局結束');
+  var wc={good:'good',wolf:'wolf',third:'third',abort:'third'}[g.winner]||'good';
+  var h='<header><h1>'+(g.no!=null?'第 '+g.no+' 局　':'')+esc(g.boardName||'賽後回顧')+'</h1><div class="sub">'+fmtD(g.created)+'・'+g.players+' 人・共 '+R.days.length+' 天</div><div class="win" style="background:var(--'+wc+'bg);color:var(--'+wc+')">'+esc(w)+(R.note?'　'+esc(R.note):'')+'</div></header>'+(o.noBack?'<div class="row" style="margin:8px 0"><button data-wleave="1">離開觀戰</button></div>':'<div class="row" style="margin:8px 0"><button data-back="1">← 返回過往</button></div>')+'';
   h+='<section class="card"><h2>座位與身分</h2>'+R.seats.map(function(x){
     var tags='';
     if(x.sheriff)tags+='<span class="rtag sh">警長</span>';
@@ -236,6 +384,14 @@ function rvPage(g,R,o){
     if(x.out)tags+='<span class="rtag out">第'+(CNR[x.out.day]||x.out.day)+(x.out.phase==='N'?'夜':'天')+(CAUSE[x.out.cause]||(x.out.phase==='N'?'出局':'放逐'))+'</span>';
     return '<div class="rs'+(x.out?' dead':'')+'"><span class="rno">'+x.n+'</span><div><div class="rnm">'+(esc(x.name)||'&nbsp;')+'</div>'+(tags?'<div>'+tags+'</div>':'')+'</div><div class="rr"><span class="rchip '+(x.conv?'c-conv':'c-'+x.cls)+'">'+esc(x.role)+(x.conv?' → 狼人':'')+'</span></div></div>';
   }).join('')+'</section>';
+  if((R.ap&&R.ap.length)||(R.swaps&&R.swaps.length)||R.mvp){
+    var nmOf=function(n){var s=R.seats.filter(function(x){return x.n===n;})[0];return n+' 號'+(s&&s.name?'（'+esc(s.name)+'）':'');};
+    h+='<section class="card"><h2>發牌紀錄</h2>';
+    if(R.ap&&R.ap.length)h+='<div class="rres first"><span class="lbl">指定</span>'+R.ap.map(function(a){return '<div>'+nmOf(a.seat)+'：'+esc(a.txt)+'</div>';}).join('')+'</div>';
+    if(R.swaps&&R.swaps.length)h+='<div class="rres"><span class="lbl">換牌</span>'+R.swaps.map(function(s){return '<div>'+s.a+' 號 ↔ '+s.b+' 號</div>';}).join('')+'</div>';
+    if(R.mvp)h+='<div class="rres"><span class="lbl">MVP</span>'+(R.mvp.none?'無人過半，流局':R.mvp.names.map(esc).join('、'))+'</div>';
+    h+='</section>';
+  }
   var S=R.sh;
   if(S){
     h+='<section class="card"><h2>警長競選</h2>';
@@ -269,7 +425,7 @@ function renderPast(app){
   if(REVID!=null){
     var g=REV.filter(function(x){return x.id===REVID;})[0];
     if(g){
-      var w={good:'好人陣營勝利',wolf:'狼人陣營勝利',third:'第三方勝利'}[g.winner]||'本局結束';
+      var w={good:'好人陣營勝利',wolf:'狼人陣營勝利',third:'第三方勝利',abort:'提前結束'}[g.winner]||'本局結束';
       var h='<header><h1>'+(g.no!=null?'第 '+g.no+' 局　':'')+esc(g.boardName||'賽後回顧')+'</h1><div class="sub">'+fmtD(g.created)+'・'+g.players+' 人</div><span class="stage">'+esc(w)+'</span></header><div class="row" style="margin:8px 0"><button data-back="1">← 返回過往</button></div>';
       if(g.rv&&g.rv.v===1){try{app.innerHTML=rvPage(g,g.rv);return;}catch(e){}}
       dayBlocks(g.text).forEach(function(b,i){
@@ -284,7 +440,7 @@ function renderPast(app){
   if(REVERR)h+='<section class="card"><div class="empty">'+esc(REVERR)+'</div></section>';
   else if(!REV.length)h+='<section class="card"><div class="empty">目前還沒有公開的回顧</div></section>';
   else h+='<section class="card">'+REV.map(function(g){
-    var w={good:'好人勝',wolf:'狼人勝',third:'第三方勝'}[g.winner]||'已結束';
+    var w={good:'好人勝',wolf:'狼人勝',third:'第三方勝',abort:'提前結束'}[g.winner]||'已結束';
     return '<div class="vote" data-rev="'+g.id+'" style="cursor:pointer"><span class="n">'+esc(w)+'</span><div class="who">'+fmtD(g.created)+(g.no!=null?'　第 '+g.no+' 局':'')+'　'+esc(g.boardName||'')+'</div><div class="by">'+g.players+' 人 ・ 點開看逐夜回顧</div></div>';
   }).join('')+'</section>';
   app.innerHTML=h;
@@ -309,7 +465,23 @@ function render(){
   app.innerHTML='<div class="tabs"><button data-tab="live" class="'+(TAB==='live'?'on':'')+'">本局</button><button data-tab="past" class="'+(TAB==='past'?'on':'')+'">過往</button><button data-tab="watch" class="'+(TAB==='watch'?'on':'')+'">觀戰</button></div><div id="pane"></div>';
   if(TAB==='past')renderPast($('#pane'));else if(TAB==='watch')renderWatch($('#pane'));else renderLive($('#pane'));
 }
+(function(){
+  function hide(){var b=document.querySelector('.holdbox.show');if(b)b.classList.remove('show');if(RTIMER){clearTimeout(RTIMER);RTIMER=null;}}
+  function show(b){b.classList.add('show');if(RTIMER)clearTimeout(RTIMER);RTIMER=setTimeout(hide,5000);
+    if(DEAL){var was=seenRev(DEAL.gameId);if(was!==DEAL.rev)setSeen(DEAL.gameId,DEAL.rev);}}
+  document.addEventListener('pointerdown',function(e){var b=e.target.closest&&e.target.closest('.holdbox');if(b){e.preventDefault();show(b);}});
+  ['pointerup','pointercancel','pointerleave','contextmenu'].forEach(function(t){document.addEventListener(t,function(e){if(t==='pointerleave'&&!(e.target.closest&&e.target.closest('.holdbox')))return;hide();},true);});
+  document.addEventListener('visibilitychange',hide);
+})();
 document.addEventListener('click',function(e){
+  var q=function(s){return e.target.closest&&e.target.closest(s);};
+  var el;
+  if(el=q('[data-cpick]')){CPEND=el.getAttribute('data-cpick');CMSG='';render();return;}
+  if(el=q('[data-cok]')){doClaim(el.getAttribute('data-cok'));return;}
+  if(q('[data-ccancel]')){CPEND=null;render();return;}
+  if(q('[data-draw]')){var mm=myClaim();if(mm&&UID&&P&&P.drawerPid===mm.pid&&DRAWN!==mm.pid){DRAWN=mm.pid;setDoc(doc(db,'req',String(mm.gameId)),{gameId:mm.gameId,pid:mm.pid,uid:UID,ts:Date.now()}).catch(function(){DRAWN='';render();});render();}return;}
+  if(el=q('[data-mvp]')){var m2=myClaim();if(m2&&UID){var tg=el.getAttribute('data-mvp');setDoc(doc(db,'mvp',m2.gameId+'_'+m2.pid),{gameId:m2.gameId,voter:m2.pid,target:tg,uid:UID,ts:Date.now()}).then(function(){MYV[m2.gameId+'_'+m2.pid]=tg;render();}).catch(function(){});}return;}
+  if(q('[data-cother]')){PICKALL=true;render();return;}
   var t=e.target.closest&&e.target.closest('[data-tab]');
   if(t){TAB=t.getAttribute('data-tab');REVID=null;render();return;}
   if(e.target.closest&&e.target.closest('[data-wgo]')){var i=$('#wcode');var c=(i&&i.value||'').trim().toUpperCase();WCODE=c;if(c.length===6){watchStart(c);}else{WERR='請輸入 6 碼';}render();return;}
@@ -320,7 +492,7 @@ document.addEventListener('click',function(e){
 });
 function setStatus(ok,txt){var e=$('#st');e.textContent=txt;e.className='status'+(ok?'':' off');}
 onSnapshot(doc(db,'public','current'),function(snap){
-  ERR=null;P=snap.exists()?snap.data():null;
+  ERR=null;P=snap.exists()?snap.data():null;try{watchClaims();}catch(e){}
   if(P&&LASTGAME!==P.gameId){LASTGAME=P.gameId;}
   setStatus(!snap.metadata.fromCache,snap.metadata.fromCache?'離線・顯示舊資料':'即時連線');
   render();

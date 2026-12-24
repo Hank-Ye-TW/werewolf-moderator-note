@@ -161,6 +161,14 @@ h4{font:700 .95rem/1.4 var(--sans);color:var(--muted);margin:14px 0 8px}
 .speak span{min-width:48px;padding:6px 10px;border-radius:12px;background:var(--surface2);font:900 1.2rem var(--serif);text-align:center}
 .speak span.first{background:var(--primary);color:var(--on-primary)}
 .speak span.wd{opacity:.4;text-decoration:line-through}
+.rcard{border-radius:18px;padding:22px 16px;text-align:center;border:2px solid var(--line);background:var(--surface2);max-width:300px;margin:8px auto}
+.rcard .rname{font-size:2rem;font-weight:800}.rcard .rcamp{font-size:1.05rem;margin-top:6px;font-weight:600}.rcard .rnote{font-size:.85rem;margin-top:8px;opacity:.8}
+.rcard.good{background:#e4f1ea;color:#1d4d35}.rcard.evil{background:#f7dcd8;color:#7a1f14}.rcard.third{background:#ece3f5;color:#4a2a73}.rcard.tbd{background:#fbf0d9;color:#6b4a0a}
+.dealrow{display:flex;gap:10px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--line)}.dealrow b{min-width:34px}
+.rotgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rotgrid .btn{padding:10px 8px;text-align:center}.rotgrid small{opacity:.7}
+.tag{font-size:12px;padding:2px 8px;border-radius:9px;background:var(--surface2);display:inline-block}
+.tag.ok{background:#d9efd5;color:#24521b}.tag.bad{background:#f7d4cc;color:#8a2a16}
+p.warn{background:#fff3cd;color:#5c4400;border-radius:10px;padding:8px 12px;font-size:.9rem}
 .card.watch{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px}
 .wcode{font:900 1.5rem var(--serif);letter-spacing:.18em;padding:2px 12px;border-radius:12px;background:var(--surface2)}
 
@@ -231,7 +239,7 @@ table.sheet{border-collapse:collapse;width:100%;min-width:780px}
 /* ================= Firebase 連線層 ================= */
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getFirestore,doc,setDoc,deleteDoc,onSnapshot,collection,addDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,doc,setDoc,deleteDoc,onSnapshot,collection,addDoc,serverTimestamp,query,where,getDocs} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 var firebaseConfig={
   apiKey:"AIzaSyDVWEnINOZf2bGuC7SxHm4_JOqJGq6AixQ",
@@ -258,6 +266,10 @@ var FB={
   deleteReview:function(id){try{return deleteDoc(doc(db,'reviews',id));}catch(e){return Promise.reject(e);}},
   saveWatch:function(id,o){try{return setDoc(doc(db,'watch',id),o);}catch(e){return Promise.reject(e);}},
   deleteWatch:function(id){try{return deleteDoc(doc(db,'watch',id));}catch(e){return Promise.reject(e);}},
+  setDocIn:function(c,id,o){try{return setDoc(doc(db,c,id),o);}catch(e){return Promise.reject(e);}},
+  delDocIn:function(c,id){try{return deleteDoc(doc(db,c,id));}catch(e){return Promise.reject(e);}},
+  listen:function(c,gid,cb){try{return onSnapshot(query(collection(db,c),where('gameId','==',gid)),function(snap){var m={};snap.forEach(function(d){m[d.id]=d.data();});cb(m);},function(){cb({});});}catch(e){return function(){};}},
+  clearGame:function(gid,colls){return Promise.all((colls||[]).map(function(c){return getDocs(query(collection(db,c),where('gameId','==',gid))).then(function(s){var ps=[];s.forEach(function(d){ps.push(deleteDoc(d.ref));});return Promise.all(ps);});})).catch(function(){});},
   onAuth:function(cb){this._authCb.push(cb);if(this.authReady)cb(this.user);},
   onGame:function(cb){this._gameCb.push(cb);},
   onRoster:function(cb){this._rosterCb.push(cb);},
@@ -518,7 +530,7 @@ function saveHistLocal(){try{localStorage.setItem(KEYH,JSON.stringify((APP.histo
 
 /* ================= Firebase 串接（上帝端） ================= */
 var FB_APPLYING=false,FB_ERR=null,FB_WIRED=false;
-var FB_T={game:null,roster:null,config:null,pub:null,watch:null},FB_LASTW='',FB_WCODE=null,FB_LASTPUB='',FB_LAST={game:'',roster:'',config:''};
+var FB_T={game:null,roster:null,config:null,pub:null,watch:null,seat:null},FB_LASTW='',FB_WCODE=null,FB_SEATP=null,FB_LASTPUB='',FB_LAST={game:'',roster:'',config:''};
 /* 玩家端公開資料：只含座位、名字、已公告的出局、警長與票型；絕不含任何角色身分或夜間操作 */
 function pendingPublic(G){
   var o={},keys=[];
@@ -551,7 +563,7 @@ function buildPublic(G){
   });
   var sh=G.sh||{};
   if(G.phase==='setup')return {v:1,gameId:G.id,boardName:'',players:0,phase:'setup',day:0,stage:'setup',names:{},out:[],cand:[],withdrawn:[],sheriff:null,badgeLost:false,sheriffStep:'',sheriffStatus:'',votes:{},pk:{},days:[],uncontested:false,pending:{},winner:''};
-  return {v:1,gameId:G.id,boardName:G.boardName||'',players:G.players||0,phase:G.phase||'setup',day:G.day||0,stage:G.stage||'setup',
+  return {v:1,gameId:G.id,boardName:G.boardName||'',players:G.players||0,phase:G.phase||'setup',day:G.day||0,stage:G.stage||'setup',dealState:(G.deal&&G.deal.state)||'',mvpOpen:!!(G.mvp&&G.mvp.open),mvpList:(G.mvp&&G.mvp.open)?seatPeople(G).filter(function(x){return x.kind==='play';}).map(function(x){return {pid:x.pid,name:x.name};}):[],mvpRes:(G.mvp&&G.mvp.done)?{names:G.mvp.res.names,none:!!G.mvp.res.none}:null,dealRev:(G.deal&&G.deal.rev)||0,drawerPid:(G.deal&&G.deal.state==='draft'&&G.deal.drawer&&!G.deal.drew)?G.deal.drawer:'',
     names:JSON.parse(JSON.stringify(G.names||{})),out:out,cand:(G.cand||[]).slice(),withdrawn:(sh.withdrawn||[]).slice(),
     sheriff:G.sheriff==null?null:G.sheriff,badgeLost:!!G.badgeLost,sheriffStep:sh.step||'',sheriffStatus:sh.status||'',
     votes:JSON.parse(JSON.stringify(G.votes||{})),pk:pkPublic(G),days:pubDays(G),uncontested:!!sh.uncontested,pending:pendingPublic(G),winner:G.phase==='over'?(G.winner||''):''};
@@ -569,6 +581,165 @@ function fbSyncWatch(){
   FB_LASTW=s;FB_WCODE=act;o.updated=Date.now();
   Promise.resolve(FB.saveWatch(act,o)).catch(function(){FB_LASTW='';});
 }
+/* ===== 手機發牌：指定／抽牌／換牌 ===== */
+var CATS={good:'好人',wolf:'狼人',god:'神職',villager:'平民'};
+function catOk(id,cat){var r=ROLES[id];if(!r)return false;
+  if(cat==='good')return r.camp==='good'||r.camp==='god';
+  if(cat==='wolf')return r.camp==='wolf';
+  if(cat==='god')return r.camp==='god';
+  if(cat==='villager')return id==='villager';
+  return true;}
+function apActive(ap){return !!(ap&&(ap.role||ap.cat||(ap.excl&&ap.excl.length)));}
+function apOk(ap,id){if(!apActive(ap))return true;
+  if(ap.role&&ap.role!==id)return false;
+  if(ap.cat&&!catOk(id,ap.cat))return false;
+  if((ap.excl||[]).indexOf(id)>=0)return false;return true;}
+function apText(ap){var t=[];if(ap.role)t.push('固定 '+ROLES[ap.role].name);if(ap.cat)t.push('限 '+CATS[ap.cat]);
+  if(ap.excl&&ap.excl.length)t.push('排除 '+ap.excl.map(function(i){return ROLES[i].name;}).join('、'));return t.join('；');}
+function shuf(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function genDeal(G){
+  var seats=seatsList(G),all=[];
+  Object.keys(G.pool).forEach(function(id){for(var i=0;i<G.pool[id];i++)all.push(id);});
+  var ex=G.extraCards||0,ap=G.appoint||{};
+  for(var t=0;t<400;t++){
+    var deck=shuf(all),spare=[];
+    if(ex>0){
+      var cand=deck.filter(function(id){return id!=='thief'&&id!=='cupid';}).slice(0,ex);
+      if(cand.length<ex)return null;
+      if(ex===2&&ROLES[cand[0]].camp==='wolf'&&ROLES[cand[1]].camp==='wolf')continue;
+      cand.forEach(function(id){deck.splice(deck.indexOf(id),1);});spare=cand;
+    }
+    var out={},ok=true;
+    var cons=seats.filter(function(n){return G.seatPerson&&G.seatPerson[n]&&apActive(ap[G.seatPerson[n]]);});
+    var cnt=function(n){var a=ap[G.seatPerson[n]];return deck.filter(function(id){return apOk(a,id);}).length;};
+    cons.sort(function(a,b){return cnt(a)-cnt(b);});
+    for(var k=0;k<cons.length&&ok;k++){
+      var n=cons[k],a=ap[G.seatPerson[n]];
+      var el=deck.filter(function(id){return apOk(a,id);});
+      if(!el.length){ok=false;break;}
+      var pick=el[Math.floor(Math.random()*el.length)];deck.splice(deck.indexOf(pick),1);out[n]=pick;
+    }
+    if(!ok)continue;
+    seats.forEach(function(n){if(!out[n])out[n]=deck.pop();});
+    return {seats:out,spare:spare};
+  }
+  return null;
+}
+function doGen(G){
+  var D=G.deal=G.deal||{state:'draft',rev:0,rolls:0,swaps:[],drawer:null,drew:false};
+  var r=genDeal(G);
+  if(!r){D.err='指定條件放不進角色池，請調整指定或角色池。';return false;}
+  delete D.err;G.seats=r.seats;D.spare=r.spare;D.swaps=[];D.rolls=(D.rolls||0)+1;return true;
+}
+function boardConv(G){var p=G.pool||{};return !!(p.gargoyle2>0||p.thief>0||p.cupid>0||p.superblackmarket>0);}
+function cardInfo(G,id){
+  var r=ROLES[id]||{name:id,camp:'good'},tbd=(id==='thief'||id==='cupid');
+  var camp=tbd?'tbd':(r.camp==='wolf'?'evil':(r.camp==='third'?'third':'good'));
+  var label={good:'好人陣營',evil:'邪惡陣營',third:'第三方',tbd:'陣營待確認'}[camp],notes=[];
+  if(tbd)notes.push('你的夜間選擇將決定你所屬的陣營');
+  if(boardConv(G))notes.push('本局涉及轉化，陣營可能變化');
+  return {role:id,name:r.name,camp:camp,label:label,notes:notes};
+}
+function cardHTML(G,id,cls){
+  var c=cardInfo(G,id);
+  return '<div class="rcard '+c.camp+(cls?' '+cls:'')+'"><div class="rname">'+esc(c.name)+'</div><div class="rcamp">'+c.label+'</div>'+c.notes.map(function(x){return '<div class="rnote">'+esc(x)+'</div>';}).join('')+'</div>';
+}
+function dealPushAll(G){
+  var D=G.deal;if(!D||!window.FB||!FB.user)return;
+  D.rev=(D.rev||0)+1;D.state='pushed';D.pushedAt=Date.now();
+  seatsList(G).forEach(function(n){
+    var pid=G.seatPerson&&G.seatPerson[n];if(!pid||!G.seats[n])return;
+    var c=cardInfo(G,G.seats[n]),pr=personOf(pid);
+    Promise.resolve(FB.setDocIn('deal',G.id+'_'+pid,{gameId:G.id,pid:pid,seat:+n,name:pr?pr.name:'',role:c.role,roleName:c.name,camp:c.camp,campLabel:c.label,notes:c.notes,rev:D.rev,ts:Date.now()})).catch(function(){});
+  });
+}
+function apCheck(G){
+  var w=[],ap=G.appoint||{},cnt={};
+  (G.playing||[]).forEach(function(pid){var a=ap[pid];if(!apActive(a))return;var nm=(personOf(pid)||{}).name||'';
+    if(a.role){cnt[a.role]=(cnt[a.role]||0)+1;
+      if(a.cat&&!catOk(a.role,a.cat))w.push(nm+'：固定角色與類別限制矛盾');
+      if((a.excl||[]).indexOf(a.role)>=0)w.push(nm+'：固定角色同時被排除');}
+    if(!Object.keys(G.pool).some(function(id){return G.pool[id]>0&&apOk(a,id);}))w.push(nm+'：角色池沒有符合條件的角色');});
+  Object.keys(cnt).forEach(function(id){if(cnt[id]>(G.pool[id]||0))w.push('固定「'+ROLES[id].name+'」'+cnt[id]+' 人，但角色池只有 '+(G.pool[id]||0)+' 張');});
+  if(!w.length&&Object.keys(ap).some(function(k){return apActive(ap[k]);}))if(!genDeal(G))w.push('指定條件組合起來放不進角色池');
+  return w;
+}
+function seatPeople(G){
+  var out=[],pl=G.playing||[];
+  pl.forEach(function(id){var p=personOf(id);if(p)out.push({pid:id,name:p.name,kind:'play'});});
+  (G.spectators||[]).forEach(function(id){if(pl.indexOf(id)>=0)return;var p=personOf(id);if(p)out.push({pid:id,name:p.name,kind:'watch'});});
+  return out;
+}
+var CL={gid:null,unsub:null,aun:null,run:null,mun:null,claims:{},atts:{},mvp:{}};
+function claimOf(pid){var G=APP.cur;return CL.claims[G.id+'_'+pid]||null;}
+function claimStats(G){
+  var pe=seatPeople(G),uidCnt={},bound=0,boundPlay=0,playN=0;
+  pe.forEach(function(x){var c=claimOf(x.pid);if(x.kind==='play')playN++;if(c){bound++;if(x.kind==='play')boundPlay++;uidCnt[c.uid]=(uidCnt[c.uid]||0)+1;}});
+  var dup=Object.keys(uidCnt).filter(function(u){return uidCnt[u]>1;});
+  var conf={};Object.keys(CL.atts).forEach(function(k){var a=CL.atts[k];if(!a||a.gameId!==G.id)return;var c=claimOf(a.pid);if(c&&c.uid===a.uid)return;conf[a.pid]=(conf[a.pid]||0)+1;});
+  return {people:pe,bound:bound,boundPlay:boundPlay,playN:playN,dup:dup,conf:conf};
+}
+function ensureClaims(){
+  var G=APP.cur,need=!!(window.FB&&FB.user&&G.dealMode==='phone'&&G.id&&G.phase!==undefined);
+  if(!need){if(CL.unsub){try{CL.unsub();}catch(e){}CL.unsub=null;}if(CL.aun){try{CL.aun();}catch(e){}CL.aun=null;}if(CL.run){try{CL.run();}catch(e){}CL.run=null;}if(CL.mun){try{CL.mun();}catch(e){}CL.mun=null;}CL.mvp={};CL.gid=null;CL.claims={};CL.atts={};return;}
+  if(CL.gid===G.id)return;
+  if(CL.unsub){try{CL.unsub();}catch(e){}}if(CL.aun){try{CL.aun();}catch(e){}}if(CL.run){try{CL.run();}catch(e){}}if(CL.mun){try{CL.mun();}catch(e){}}
+  CL.gid=G.id;CL.mvp={};CL.claims={};CL.atts={};
+  CL.unsub=FB.listen('claims',G.id,function(m){CL.claims=m;onClaimsChange();});
+  CL.aun=FB.listen('attempts',G.id,function(m){CL.atts=m;onClaimsChange();});
+  CL.mun=FB.listen('mvp',G.id,function(m){CL.mvp=m;if(APP.cur.mvp&&APP.cur.mvp.open)render();});
+  CL.run=FB.listen('req',G.id,function(m){var G2=APP.cur,D=G2.deal,r=m[G2.id];
+    if(!r||!D||D.state!=='draft'||!D.drawer||D.drew||r.pid!==D.drawer)return;
+    mutate(function(g){if(doGen(g))g.deal.drew=true;g.deal.anim=Date.now();});
+    Promise.resolve(FB.delDocIn('req',G2.id)).catch(function(){});});
+}
+function onClaimsChange(){
+  var G=APP.cur,st=claimStats(G);
+  if(G.seatOpen&&st.playN>0&&st.boundPlay>=st.playN){mutate(function(g){g.seatOpen=false;});return;}
+  if(APP.ui.tab==='setup'||G.dealMode==='phone')render();
+}
+var FB_FULLP=null;
+function fbSyncFull(){
+  var G=APP.cur;if(!window.FB||!FB.user||G.dealMode!=='phone'||!G.deal||G.phase==='setup'||(G.stage==='deal'&&G.phase!=='over'))return;
+  var pub=buildPublic(G),dead={};(pub.out||[]).forEach(function(x){dead[x.seat]=1;});
+  var roles={},uids=[];
+  seatsList(G).forEach(function(n){var id=G.seats[n];if(id)roles[n]={r:ROLES[id].name,c:cardInfo(G,id).camp};});
+  var seatOf={};Object.keys(G.seatPerson||{}).forEach(function(n){seatOf[G.seatPerson[n]]=+n;});
+  seatPeople(G).forEach(function(x){var c=claimOf(x.pid);if(!c)return;
+    if(x.kind==='watch'||G.phase==='over'||(seatOf[x.pid]!=null&&dead[seatOf[x.pid]]))if(uids.indexOf(c.uid)<0)uids.push(c.uid);});
+  var doc={gameId:G.id,uids:uids,roles:roles,names:G.names||{},dead:Object.keys(dead).map(Number),over:G.phase==='over',winner:G.winner||''};
+  var s=JSON.stringify(doc);if(s===FB_FULLP)return;FB_FULLP=s;doc.ts=Date.now();
+  Promise.resolve(FB.setDocIn('full',String(G.id),doc)).catch(function(){FB_FULLP=null;});
+}
+function mvpTally(G){
+  var cnt={},voted=0,pe=seatPeople(G).filter(function(x){return x.kind==='play';}),ok={};
+  pe.forEach(function(x){ok[x.pid]=1;});
+  Object.keys(CL.mvp||{}).forEach(function(k){var v=CL.mvp[k];if(!v||v.gameId!==G.id||!ok[v.voter])return;voted++;if(v.target&&ok[v.target])cnt[v.target]=(cnt[v.target]||0)+1;});
+  return {cnt:cnt,voted:voted,n:pe.length,people:pe};
+}
+function mvpSettle(G){
+  var t=mvpTally(G),maj=Math.floor(t.n/2)+1,ids=Object.keys(t.cnt),win=ids.filter(function(i){return t.cnt[i]>=maj;});
+  if(!win.length&&t.n%2===0){var half=ids.filter(function(i){return t.cnt[i]===t.n/2;});if(half.length===2)win=half;}
+  return {pids:win,names:win.map(function(i){return (personOf(i)||{}).name||'';}),counts:t.cnt,n:t.n,none:!win.length};
+}
+function mvpCard(G){
+  if(G.dealMode!=='phone'||G.phase!=='over'||G.winner==='abort')return '';
+  var M=G.mvp||{},h='<div class="card"><h2>MVP 票選</h2>';
+  if(M.done){var r=M.res;return h+'<p>'+(r.none?'沒有人過半，本局流局，無 MVP。':'MVP：<b>'+r.names.map(esc).join('、')+'</b>')+'</p></div>';}
+  var t=mvpTally(G);
+  h+='<p class="muted" style="margin:6px 0 10px">12 名下場玩家可投任何人（含自己）或不投；需過半（'+(Math.floor(t.n/2)+1)+' 票以上）。剛好各半的兩人並列 MVP。</p>';
+  if(!M.open)return h+'<button class="btn primary" data-a="mvpOpen">開啟投票</button></div>';
+  h+='<p>已投 '+t.voted+' / '+t.n+'</p>'+t.people.map(function(x){return '<div class="dealrow"><b style="flex:1">'+esc(x.name)+'</b><span>'+(t.cnt[x.pid]||0)+' 票</span></div>';}).join('')+
+    '<div class="btnrow" style="margin-top:10px"><button class="btn primary" data-a="mvpClose">結算並寫入回顧</button><button class="btn" data-a="mvpCancel">取消投票</button></div></div>';
+  return h;
+}
+function fbSyncSeat(){
+  var G=APP.cur;if(!window.FB||!FB.user)return;
+  var pe=seatPeople(G),want=(G.dealMode==='phone'&&G.seatOpen)?{gameId:G.id,open:true,people:pe,pids:pe.map(function(x){return x.pid;})}:null;
+  var s=want?JSON.stringify(want):'';if(s===FB_SEATP)return;FB_SEATP=s;
+  if(want){want.updated=Date.now();Promise.resolve(FB.setDocIn('seat','current',want)).catch(function(){FB_SEATP=null;});}
+  else Promise.resolve(FB.delDocIn('seat','current')).catch(function(){FB_SEATP=null;});
+}
 function fbSyncAll(){
   if(!window.FB||!FB.user||FB_APPLYING)return;
   clearTimeout(FB_T.game);FB_T.game=setTimeout(function(){var s=JSON.stringify(APP.cur);if(s===FB_LAST.game)return;FB_LAST.game=s;Promise.resolve(FB.saveGame(APP.cur)).catch(function(){FB_LAST.game='';});},400);
@@ -576,6 +747,8 @@ function fbSyncAll(){
     var p=buildPublic(APP.cur),s=JSON.stringify(p);if(s===FB_LASTPUB)return;FB_LASTPUB=s;p.updated=Date.now();Promise.resolve(FB.savePublic(p)).catch(function(){FB_LASTPUB='';});
   },400);
   clearTimeout(FB_T.watch);FB_T.watch=setTimeout(fbSyncWatch,700);
+  clearTimeout(FB_T.seat);FB_T.seat=setTimeout(function(){fbSyncSeat();fbSyncFull();},500);
+  try{ensureClaims();}catch(e){}
   clearTimeout(FB_T.roster);FB_T.roster=setTimeout(function(){var s=JSON.stringify(APP.roster);if(s===FB_LAST.roster)return;FB_LAST.roster=s;Promise.resolve(FB.saveRoster(APP.roster)).catch(function(){FB_LAST.roster='';});},400);
   clearTimeout(FB_T.config);FB_T.config=setTimeout(function(){var c={customBoards:APP.customBoards,roleEdits:APP.roleEdits},s=JSON.stringify(c);if(s===FB_LAST.config)return;FB_LAST.config=s;Promise.resolve(FB.saveConfig(c)).catch(function(){FB_LAST.config='';});},400);
 }
@@ -607,7 +780,7 @@ function syncReview(e){
   if(!window.FB||!FB.user)return;
   var on=e.phase==='over'&&e.share!==false&&!!e.text;
   var rv=e.rv;if(on&&!rv){try{rv=reviewData(e);}catch(x){rv=null;}}
-  var p=on?FB.saveReview(String(e.id),{id:e.id,created:e.created,boardName:e.boardName||'',players:e.players||0,winner:e.winner||'',text:e.text,rv:rv||null,no:(e.no==null?null:e.no),schema:HIST_SCHEMA,updated:Date.now()}):FB.deleteReview(String(e.id));
+  var p=on?FB.saveReview(String(e.id),{id:e.id,created:e.created,boardName:e.boardName||'',players:e.players||0,winner:e.winner||'',note:e.winner==='abort'?(e.abortNote||''):'',text:e.text,rv:rv||null,no:(e.no==null?null:e.no),schema:HIST_SCHEMA,updated:Date.now()}):FB.deleteReview(String(e.id));
   Promise.resolve(p).catch(function(){});
 }
 function pushHistory(e){
@@ -812,7 +985,7 @@ function didAct(G,d,s){
 function nightSteps(G,d){
   d=d||G.day||1;
   var list=[{key:'start',kind:'start',title:'天黑請閉眼',short:'閉眼'}];
-  if(d===1&&rules(G).regMode==='hands')list.push({key:'handreg',kind:'handreg',title:'首夜舉手登記',short:'舉手登記'});
+  if(d===1&&rules(G).regMode==='hands'&&!(G.dealMode==='phone'&&G.deal))list.push({key:'handreg',kind:'handreg',title:'首夜舉手登記',short:'舉手登記'});
   var hasWolf=Object.keys(G.pool).some(function(id){return G.pool[id]>0&&ROLES[id]&&ROLES[id].camp==='wolf';});
   if(rules(G).huntGame){if(hasWolf)list.push({key:'wolves',kind:'wolves',role:'wolf',title:'狼人',short:'狼人'});return list;}
   var deferred=null,convDeferred=null,wwDeferred=null;
@@ -820,7 +993,7 @@ function nightSteps(G,d){
     if(k==='wolves'){if(hasWolf)list.push({key:'wolves',kind:'wolves',role:'wolf',title:'狼人',short:'狼人'});return;}
     var s=STEP[k];
     if(!s){
-      var r0=ROLES[k];if(!r0||!(G.pool[k]>0)||d>1)return;
+      var r0=ROLES[k];if(!r0||!(G.pool[k]>0)||d>1||(G.dealMode==='phone'&&G.deal))return;
       list.push({key:k,kind:'idle',role:k,title:r0.name,short:r0.name});return;
     }
     if(!s.roles.some(function(id){return G.pool[id]>0;}))return;
@@ -1083,7 +1256,7 @@ function eligibleVoters(G,key){
     var cands=(G.cand||[]).filter(function(n){return !isDead(G,n);}),wd=(G.sh&&G.sh.withdrawn)||[];
     if(!pk)return alive.filter(function(m){return cands.indexOf(m)<0;});
     var t=pkOf(G,'S');if(!t)return [];
-    return alive.filter(function(m){return cands.indexOf(m)<0||(wd.indexOf(m)<0&&t.seats.indexOf(m)<0);});
+    return alive.filter(function(m){return t.seats.indexOf(m)<0;});
   }
   var d=+b.slice(1),dd=G.days[d]||{};
   var v1=seatsList(G).filter(function(m){return !isDead(G,m)||m===dd.out;}).filter(function(m){return !(G.idiot[m]>0&&G.idiot[m]<d);});
@@ -1131,6 +1304,11 @@ function voteRecHTML(G,key,voters,targets,note,quiet){
 /* ================= 共用畫面元件 ================= */
 function hasExtra(G,n){return (G.extras||[]).some(function(x){return x.seat===n;});}
 function extraSeats(G){return (G.extras||[]).map(function(x){return x.seat;}).sort(function(a,b){return a-b;});}
+function manPkHTML(G,key,pool){
+  if(UI.manPk!==key)return '';
+  var sel=UI.manPkSel||[];
+  return '<div class="card trig"><h3>平票的是哪幾位？</h3><p class="muted">選出平票的座位（至少 2 位），確認後進入 PK 發言。</p><div class="seats big">'+pool.map(function(n){return seatBtn(G,n,{a:'mpSeat',sel:sel.indexOf(n)>=0});}).join('')+'</div><div class="btnrow" style="margin-top:8px"><button class="btn primary" data-a="mpGo" data-key="'+key+'"'+(sel.length>=2?'':' disabled')+'>確認，進入 PK（'+sel.length+' 位）</button><button class="btn" data-a="mpCancel">取消</button></div></div>';
+}
 function seatBtn(G,n,o){
   o=o||{};var r=roleOf(G,n),dead=isDead(G,n)&&!o.noDead;
   var cls=['seat',r?('c-'+r.camp):'c-none',o.sel?'sel':'',dead?'dead':''].join(' ');
@@ -1159,7 +1337,7 @@ function seatInfo(G,ids,d){
 }
 function stageLabel(G){
   if(G.phase==='over')return '本局結束';
-  return {sheriff:'警長競選',night:'第'+G.day+'夜',dawn:'第'+G.day+'天・天亮',day:'第'+G.day+'天・白天'}[G.stage]||'';
+  return {deal:'身分分配中',sheriff:'警長競選',night:'第'+G.day+'夜',dawn:'第'+G.day+'天・天亮',day:'第'+G.day+'天・白天'}[G.stage]||'';
 }
 
 /* ================= 頂部 ================= */
@@ -1198,13 +1376,66 @@ function rosterCard(G){
   }).join('');
   return '<div class="card"><h2>3　今天誰下場　<span class="muted">'+pl.length+' / '+G.players+' 人</span></h2>'+
     (APP.roster.length?'<p class="muted" style="margin:6px 0 10px">'+(edit?'點名字可改名或刪除。':'點名字，選出今天有下場的玩家。')+'</p><div class="chips">'+chips+'</div>':'<p class="muted" style="margin-top:8px">先輸入會參加的玩家，之後每局只要點選，不必重打。</p>')+
+    (APP.roster.length&&!edit?'<p class="muted" style="margin:12px 0 6px">今天旁觀（不下場，之後可看完整資訊）：</p><div class="chips">'+APP.roster.filter(function(p){return pl.indexOf(p.id)<0;}).map(function(p){var on=(G.spectators||[]).indexOf(p.id)>=0;return '<button class="chip'+(on?' cur':'')+'" data-a="specToggle" data-id="'+p.id+'">'+esc(p.name)+'</button>';}).join('')+'</div>':'')+
     '<div class="btnrow" style="margin-top:12px"><input type="text" class="inp" id="f-newname" maxlength="12" placeholder="新增玩家名字"><button class="btn" data-a="rosterAdd">新增</button>'+(APP.roster.length?'<button class="btn'+(edit?' on':'')+'" data-a="rosterEdit">'+(edit?'完成管理':'管理名單')+'</button>':'')+'</div></div>';
+}
+function seatManageCard(G,compact){
+  var phone=G.dealMode==='phone';
+  var h='<div class="card"><h2>'+(compact?'入座管理':'5　身分發放與入座')+'</h2>';
+  if(!compact){
+    h+='<p class="muted" style="margin:6px 0 10px">抽牌：現行流程，玩家自己抽牌。手機發牌：由系統分配身分，玩家在手機上查看。</p><div class="chips">'+
+      [['cards','抽牌（現行）'],['phone','手機發牌']].map(function(o){return '<button class="chip lg'+((G.dealMode||'cards')===o[0]?' cur':'')+'" data-a="dealMode" data-m="'+o[0]+'">'+o[1]+'</button>';}).join('')+'</div>';
+  }
+  if(!phone)return h+'</div>';
+  var st=claimStats(G),open=!!G.seatOpen;
+  h+='<div class="btnrow" style="margin-top:12px"><button class="btn'+(open?' primary':'')+'" data-a="seatOpenT">'+(open?'● 入座開放中（點此關閉）':'開放入座')+'</button><span class="muted">已綁定 '+st.boundPlay+' / '+st.playN+' 位下場玩家'+(st.people.length>st.playN?'，旁觀 '+(st.bound-st.boundPlay)+' / '+(st.people.length-st.playN):'')+'　全部綁定完會自動關閉</span></div>';
+  if(!FB_ONLINE())h+='<p class="warn" style="margin-top:8px">⚠ 尚未連線 Firebase，玩家頁看不到名單。</p>';
+  if(st.dup.length)h+='<p class="warn" style="margin-top:8px">⚠ 有 '+st.dup.length+' 台裝置綁了不只一個名字，請檢查。</p>';
+  if(!st.people.length)h+='<p class="muted" style="margin-top:8px">先在「今天誰下場」選好人員。</p>';
+  else h+='<table class="seatTbl" style="width:100%;margin-top:10px;border-collapse:collapse">'+st.people.map(function(x){
+    var c=claimOf(x.pid),cf=st.conf[x.pid]||0,seat=null;
+    Object.keys(G.seatPerson||{}).forEach(function(n){if(G.seatPerson[n]===x.pid)seat=n;});
+    return '<tr><td style="padding:6px 4px"><b>'+esc(x.name)+'</b></td><td class="muted">'+(x.kind==='watch'?'旁觀':'下場'+(seat?'・'+seat+'號':''))+'</td><td>'+(c?'<span class="tag ok">已綁定</span>':'<span class="tag">未綁定</span>')+(cf?' <span class="tag bad">⚠ '+cf+' 台想綁</span>':'')+'</td><td style="text-align:right">'+(c?'<button class="btn" data-a="seatRelease" data-pid="'+x.pid+'">解除綁定</button>':'')+'</td></tr>';
+  }).join('')+'</table>';
+  if(G.phase!=='setup')h+='<div class="btnrow" style="margin-top:10px"><input type="text" class="inp" id="f-guest" maxlength="12" placeholder="臨時加入的旁觀者名字"><button class="btn" data-a="guestAdd">新增旁觀者</button></div>';
+  return h+'</div>';
+}
+function FB_ONLINE(){return !!(window.FB&&FB.user&&FB.online);}
+function appointCard(G){
+  if(G.dealMode!=='phone')return '';
+  var ap=G.appoint||{},pl=(G.playing||[]).map(personOf).filter(Boolean);
+  var h='<div class="card"><h2>6　指定　<span class="muted">（選用）</span></h2><p class="muted" style="margin:6px 0 10px">可對個別玩家指定固定角色、限制類別或排除角色；其餘從剩下的角色隨機。</p>';
+  if(!pl.length)return h+'<p class="muted">先選好今天下場的人。</p></div>';
+  h+=pl.map(function(pr){var a=ap[pr.id];return '<div class="dealrow"><b style="min-width:90px">'+esc(pr.name)+'</b><span style="flex:1" class="muted">'+(apActive(a)?'🔒 '+esc(apText(a)):'隨機')+'</span><button class="btn" data-a="apOpen" data-pid="'+pr.id+'">設定</button></div>';}).join('');
+  var w=apCheck(G);if(w.length)h+='<p class="warn" style="margin-top:8px">⚠ '+w.map(esc).join('<br>⚠ ')+'</p>';
+  return h+'</div>';
+}
+function rotMap(G,k){
+  var grp=seatsList(G).filter(function(n){return k.indexOf('odd')===0?n%2===1:n%2===0;}),d=/Next$/.test(k)?1:-1,m={};
+  grp.forEach(function(n,i){m[n]=grp[(i+d+grp.length)%grp.length];});return m;
+}
+var ROTL={oddNext:'奇數 下一位',oddPrev:'奇數 前一位',evenNext:'偶數 下一位',evenPrev:'偶數 前一位'};
+function rotSub(G,k){
+  var grp=seatsList(G).filter(function(n){return k.indexOf('odd')===0?n%2===1:n%2===0;});if(grp.length<2)return '';
+  var nx=/Next$/.test(k),f=grp[0],s=grp[1],l=grp[grp.length-1];
+  var g3=grp[2];
+  if(nx)return f+'→'+s+(g3?'、'+s+'→'+g3:'')+(grp.length>3?' … '+l+'→'+f:(g3?'、'+l+'→'+f:''));
+  return s+'→'+f+(g3?'、'+g3+'→'+s:'')+(grp.length>3?' … '+f+'→'+l:(g3?'、'+f+'→'+l:''));
+}
+function rotCard(G){
+  if(!G.players||!Object.keys(G.seatPerson||{}).length)return '';
+  var h='<h4 style="margin-top:14px">座位調整（整組輪轉）</h4><div class="rotgrid">'+Object.keys(ROTL).map(function(k){
+    return '<button class="btn'+(UI.rot===k?' primary':'')+'" data-a="rotPick" data-k="'+k+'">'+ROTL[k]+'<br><small>'+rotSub(G,k)+'</small></button>';}).join('')+'</div>';
+  if(UI.rot){var m=rotMap(G,UI.rot),mv=[];Object.keys(G.seatPerson).forEach(function(n){if(m[n]!=null&&m[n]!=+n)mv.push((G.names[n]||'?')+' '+n+'→'+m[n]);});
+    h+='<div class="note" style="margin-top:8px"><b>預覽：</b>'+(mv.length?mv.map(esc).join('　'):'沒有人需要移動')+'</div><div class="btnrow"><button class="btn primary" data-a="rotApply">套用</button><button class="btn" data-a="rotCancel">取消</button></div>';}
+  if(G.rotUndo)h+='<div class="btnrow" style="margin-top:8px"><button class="btn" data-a="rotUndo">復原上次調整</button></div>';
+  return h;
 }
 function seatCard(G){
   var seated=Object.keys(G.seatPerson||{}).length,L=APP.lastSeating;
   return '<div class="card"><h2>4　座位入座　<span class="muted">已入座 '+seated+' / '+G.players+'</span></h2><p class="muted" style="margin:6px 0">玩家先自行入座；依實際位置點座位號碼，再選是誰。</p>'+
     (G.players?'<div class="seats big">'+seatsList(G).map(function(n){return seatBtn(G,n,{a:'sitTap',sub:''});}).join('')+'</div>':'<p class="muted">先選擇板子。</p>')+
-    '<div class="btnrow">'+(L&&Object.keys(L.seatPerson||{}).length?'<button class="btn" data-a="reuseSeating">沿用上局座位</button>':'')+(seated?'<button class="btn" data-a="clearSeats">清除入座</button>':'')+'</div></div>';
+    '<div class="btnrow">'+(L&&Object.keys(L.seatPerson||{}).length?'<button class="btn" data-a="reuseSeating">沿用上局座位</button>':'')+(seated?'<button class="btn" data-a="clearSeats">清除入座</button>':'')+'</div>'+rotCard(G)+'</div>';
 }
 function viewSetup(){
   var G=APP.cur;
@@ -1239,11 +1470,11 @@ function viewSetup(){
   return '<div class="grid2"><div>'+
     '<div class="card"><h2>1　選擇板子</h2><div class="chips" style="margin-top:12px">'+chips+'</div><div class="btnrow" style="margin-top:10px"><button class="chip lg'+(G.isTest?' cur':'')+'" data-a="toggleTest">'+(G.isTest?'☑ 測試局（不公開賽後回顧）':'☐ 標記為測試局（不公開賽後回顧）')+'</button></div><p class="muted" style="margin-top:10px">'+esc(cur?cur.note:'角色池已修改，成為自訂板子。')+'</p>'+(G.players?'<div class="btnrow" style="margin-top:10px"><button class="btn" data-a="saveBoard">另存為我的板子</button></div>':'')+'</div>'+
     '<div class="card"><h2>2　角色池　<span class="muted">共 '+sum(G.pool)+' 張牌'+(G.extraCards?'（發 '+G.players+' 人，剩 '+G.extraCards+' 張）':'')+'</span></h2>'+poolHTML+addHTML+'<p class="muted" style="margin-top:10px">實體面殺：玩家先自行抽牌入座。身分會在首夜依口號順序，由你當場點座位登記。</p></div>'+
-    rosterCard(G)+seatCard(G)+
+    rosterCard(G)+seatCard(G)+seatManageCard(G)+appointCard(G)+
     '</div><div>'+
     '<div class="card"><h2>夜間口號順序</h2><p class="muted" style="margin:6px 0">依板子決定誰先睜眼，可用箭頭調整。</p>'+orderHTML+'</div>'+
     rulesCard(G)+
-    '<div class="startbar"><button class="btn primary big" data-a="start"'+(canStart(G)?'':' disabled')+'>開始遊戲 → 首夜</button></div>'+
+    (G.dealMode==='phone'?(function(){var st=claimStats(G);return st.boundPlay<st.playN?'<p class="warn">⚠ 還有 '+(st.playN-st.boundPlay)+' 位下場玩家沒綁定手機（可略過，沒綁定的人之後可用「代看」）。</p>':'';})():'')+'<div class="startbar"><button class="btn primary big" data-a="start"'+(canStart(G)?'':' disabled')+'>開始遊戲 → 首夜</button></div>'+
     '</div></div>';
 }
 
@@ -1256,13 +1487,44 @@ function watchCard(G){
     (on?'<button class="btn" data-a="watchOff">關閉</button><button class="btn" data-a="watchNew">重新產生</button>':'<button class="btn" data-a="watchEnable">開啟</button>')+
     '<span class="muted">　出局玩家在玩家頁「觀戰」輸入，可即時看完整資訊</span></div>';
 }
+function viewDeal(G){
+  var D=G.deal||{},pushed=D.state==='pushed',ap=G.appoint||{};
+  var pending=!!(D.drawer&&!D.drew&&!pushed);
+  var h='<div class="card"><h2>身分分配</h2>';
+  if(D.err)h+='<p class="warn">⚠ '+esc(D.err)+'</p>';
+  /* 抽牌人 */
+  var pls=(G.playing||[]).map(function(pid){return personOf(pid);}).filter(Boolean);
+  h+='<h4>誰來抽牌</h4><div class="chips"><button class="chip lg'+(!D.drawer?' cur':'')+'" data-a="dealDrawer" data-pid="">上帝自己抽</button>'+
+    pls.map(function(pr){var c=claimOf(pr.id);return '<button class="chip lg'+(D.drawer===pr.id?' cur':'')+'" data-a="dealDrawer" data-pid="'+pr.id+'"'+(c?'':' disabled')+'>'+esc(pr.name)+'</button>';}).join('')+'</div>'+
+    '<p class="muted" style="margin:6px 0 0">指定玩家時，他的手機會出現「開始抽牌」；按下後這裡才會產生結果。灰色表示該玩家尚未綁定手機。</p>';
+  if(D.anim&&Date.now()-D.anim<8000)h+='<p class="note">🃏 玩家已抽牌，結果已產生。</p>';
+  if(pending){h+='<p class="note" style="margin-top:12px">等待 '+esc((personOf(D.drawer)||{}).name||'')+' 按下「開始抽牌」…　<button class="btn" data-a="dealDrawer" data-pid="">改由我抽</button></p></div>';return h;}
+  /* 預覽 */
+  h+='<h4 style="margin-top:14px">預覽'+(pushed?'　<span class="tag ok">已推送（第 '+D.rev+' 版）</span>':'　<span class="tag">尚未推送</span>')+'</h4>';
+  h+=seatsList(G).map(function(n){
+    var pid=G.seatPerson&&G.seatPerson[n],lock=pid&&apActive(ap[pid]),cl=pid?claimOf(pid):null;
+    return '<div class="dealrow"><b>'+n+'</b><span style="flex:1">'+esc(G.names[n]||'')+(lock?' 🔒':'')+'</span><span><b>'+esc(roleOf(G,n)?roleOf(G,n).name:'—')+'</b></span><span class="tag'+(cl?' ok':'')+'">'+(pid?(cl?'手機':'未綁定'):'無名單')+'</span><button class="btn" data-a="dealPeek" data-seat="'+n+'">代看</button></div>';
+  }).join('');
+  if((D.spare||[]).length)h+='<p class="note" style="margin-top:10px">剩牌（盜賊夜間選擇用）：'+D.spare.map(function(i){return esc(ROLES[i].name);}).join('、')+'</p>';
+  h+='<div class="btnrow" style="margin-top:12px"><button class="btn" data-a="dealRoll">重抽</button></div></div>';
+  /* 換牌 */
+  h+='<div class="card"><h3>換牌（現場公開指定・盲換）</h3>'+(pushed?'<p class="muted">已推送後不能再換牌；如需調整請重抽。</p>':
+    '<div class="btnrow"><input type="number" class="inp" id="f-swa" min="1" max="'+G.players+'" placeholder="座位 A" style="max-width:110px"> <b>↔</b> <input type="number" class="inp" id="f-swb" min="1" max="'+G.players+'" placeholder="座位 B" style="max-width:110px"><button class="btn" data-a="dealSwap">換牌</button></div>')+
+    ((D.swaps||[]).length?'<div style="margin-top:8px">'+D.swaps.map(function(s){return '<div class="dealrow"><span>'+s.a+' ↔ '+s.b+'</span><span class="tag '+(s.ok?'ok':'bad')+'">'+(s.ok?'成功':'失敗')+'</span><span class="muted">'+esc(s.why||'')+'</span></div>';}).join('')+'</div>':'')+'</div>';
+  /* 推送與進入天黑 */
+  h+='<div class="card"><div class="btnrow">'+
+    '<button class="btn primary big" data-a="dealPush">'+(pushed?'重新推送':'推送給玩家')+'</button>'+
+    '<button class="btn big" data-a="dealGo">進入天黑</button></div>'+
+    '<p class="muted" style="margin-top:8px">上帝說完「請確認角色身份」後再按推送；全部看完再進入天黑。</p></div>';
+  return h;
+}
 function viewPlay(G){
   if(G.phase==='setup')return '<div class="card center"><h2>尚未開始</h2><p class="muted" style="margin:8px 0 16px">請先到「開局」選擇板子並分配座位。</p><button class="btn primary" data-a="tab" data-t="setup">前往開局</button></div>';
-  var main=G.phase==='over'?viewOver(G):({sheriff:viewSheriff,night:viewNight,dawn:viewDawn,day:viewDay}[G.stage]||viewDay)(G);
+  var main=G.phase==='over'?viewOver(G):({deal:viewDeal,sheriff:viewSheriff,night:viewNight,dawn:viewDawn,day:viewDay}[G.stage]||viewDay)(G);
   var hint=(G.phase==='play'&&(G.stage==='dawn'||G.stage==='day'))?winHint(G):null;
   var hintHTML=hint?'<div class="hint"><span>'+esc(hint.text)+'（依屠邊規則）</span><button class="btn" data-a="win" data-w="'+hint.w+'">結束本局</button></div>':'';
   var bar='<div class="stagebar"><div><div class="kicker">'+esc(boardName(G))+'</div><h1>'+esc(stageLabel(G))+'</h1></div>'+(G.phase==='play'?'<button class="btn danger" data-a="endGame">結束本局</button>':'')+'</div>';
-  return '<div class="play"><aside class="card rail">'+railHTML(G)+'</aside><section>'+bar+watchCard(G)+hintHTML+main+'</section><aside>'+tipsHTML(G)+'</aside></div>';
+  return '<div class="play"><aside class="card rail">'+railHTML(G)+'</aside><section>'+bar+watchCard(G)+(G.dealMode==='phone'?seatManageCard(G,true):'')+mvpCard(G)+hintHTML+main+'</section><aside>'+tipsHTML(G)+'</aside></div>';
 }
 function railHTML(G){
   var c=counts(G);
@@ -1296,6 +1558,7 @@ function regIds(G,st){
   return (st.role&&G.pool[st.role]>0)?[st.role]:[];
 }
 function regBox(G,st){
+  if(G.dealMode==='phone'&&G.deal)return '';
   var ids=regIds(G,st);if(!ids.length)return '';
   var sel=ids.indexOf(UI.regRole)>=0?UI.regRole:(ids.filter(function(id){return remaining(G,id)>0;})[0]||ids[0]);
   UI.regRole=sel;
@@ -1356,7 +1619,7 @@ function stepStart(G,steps,d){
   var first=steps[1]?steps[1].title:'';
   return '<div class="stephead"><h2>第 '+d+' 夜</h2></div>'+scriptBox(['天黑請閉眼。'])+
     '<div class="note">確認所有玩家都已閉眼，再進入下一步。'+(first?'第一位是：'+esc(first)+'。':'')+'</div>'+
-    (d===1?(rules(G).regMode==='hands'?'<div class="note">首夜：先進行「舉手登記」，依序請角色舉手（不睜眼），由你一次登記所有身分；之後各角色再依口號睜眼行動。</div>':'<div class="note">首夜：板子上的神職與狼人都會睜眼。每一步先登記座位，再處理行動；沒被叫到的座位自動成為平民。</div>'):'<div class="note">第二夜起，只叫有夜間行動的角色。</div>')+
+    (d===1?(G.dealMode==='phone'&&G.deal?'<div class="note">身分已由手機發放，首夜不需要睜眼確認身分。需要睜眼行動的角色仍依口號進行。</div>':rules(G).regMode==='hands'?'<div class="note">首夜：先進行「舉手登記」，依序請角色舉手（不睜眼），由你一次登記所有身分；之後各角色再依口號睜眼行動。</div>':'<div class="note">首夜：板子上的神職與狼人都會睜眼。每一步先登記座位，再處理行動；沒被叫到的座位自動成為平民。</div>'):'<div class="note">第二夜起，只叫有夜間行動的角色。</div>')+
     '<div class="note">本夜口號順序：'+esc(steps.slice(1).map(function(s){return s.title;}).join(' › '))+'</div>';
 }
 function stepIdle(G,st,d){
@@ -1739,13 +2002,13 @@ function viewSheriff(G){
     var done=G.sheriff!=null||s.status==='lost';
     var voters=aliveSeats(G).filter(function(m){return cands.indexOf(m)<0;});
     var pk=pkOf(G,'S'),tied=pk?pk.seats.filter(function(n){return !isDead(G,n);}):null;
-    var voters2=tied?aliveSeats(G).filter(function(m){return cands.indexOf(m)<0||(wd.indexOf(m)<0&&tied.indexOf(m)<0);}):null;
-    body+='<div class="script"><p class="say">現在開始投票，自爆失效。</p><p class="say soft">'+(tied?'PK 輪：沒退水且未平票的上警玩家、以及所有未上警的玩家可以投票；平票的玩家只能發言。':'上警的玩家（含已退水）不能投票。')+'</p></div>'+
+    var voters2=tied?aliveSeats(G).filter(function(m){return tied.indexOf(m)<0;}):null;
+    body+='<div class="script"><p class="say">現在開始投票，自爆失效。</p><p class="say soft">'+(tied?'PK 輪：除了平票的玩家之外，所有人（含已退水者）都可以投票；平票的玩家只能發言。':'上警的玩家（含已退水）不能投票。')+'</p></div>'+
       (tied?pkBlock(G,'S',pk):'')+
       '<h4>當選警長</h4><div class="seats big">'+seatsList(G).map(function(n){return seatBtn(G,n,{a:'sElect',sel:G.sheriff===n,dis:(tied?tied:live).indexOf(n)<0});}).join('')+'</div>'+
       '<div class="note">'+(tied?'PK 輪可投票：'+esc(voters2.join('、')||'（無）')+' 號。':'所有上警的玩家（含已退水）都不能投票。可投票：'+esc(voters.join('、')||'（無）')+' 號。')+'</div>'+
       voteRecHTML(G,'S',voters,live,'僅列出可投票的玩家。',!!tied)+(tied?voteRecHTML(G,'S2',voters2,tied,'PK 輪：平票的玩家不能投票。'):'')+
-      '<div class="btnrow nav"><button class="btn" data-a="sNoWinner">平票／無人當選</button><button class="btn primary big" data-a="finishSheriff"'+(done?'':' disabled')+'>完成警長競選 →</button></div>';
+      (tied||done?'':manPkHTML(G,'S',live)+'<div class="btnrow"><button class="btn" data-a="mpOpen" data-key="S">平票 → 進入 PK（沒記錄票型時使用）</button></div>')+'<div class="btnrow nav"><button class="btn" data-a="sNoWinner">平票／無人當選</button><button class="btn primary big" data-a="finishSheriff"'+(done?'':' disabled')+'>完成警長競選 →</button></div>';
   }
   return '<div class="card">'+body+'</div>';
 }
@@ -1785,7 +2048,7 @@ function viewDay(G){
     if(UI.boom){
       vote+='<p class="muted">選擇自爆的狼人：</p><div class="seats big">'+seatsList(G).map(function(n){return seatBtn(G,n,{a:'voteSeat',dis:!canBoomSeat(G,n)});}).join('')+'</div><div class="btnrow"><button class="btn" data-a="boom">取消自爆</button></div>';
     }else{
-      vote+='<p class="muted">選擇被放逐的玩家：</p><div class="seats big">'+seatsList(G).map(function(n){return seatBtn(G,n,{a:'voteSeat',dis:isDead(G,n)||(!!dtied&&dtied.indexOf(n)<0)});}).join('')+'</div><div class="btnrow"><button class="btn" data-a="voteNone">平票／無人出局</button><button class="btn danger" data-a="boom">狼人自爆</button></div>';
+      vote+='<p class="muted">選擇被放逐的玩家：</p><div class="seats big">'+seatsList(G).map(function(n){return seatBtn(G,n,{a:'voteSeat',dis:isDead(G,n)||(!!dtied&&dtied.indexOf(n)<0)});}).join('')+'</div><div class="btnrow"><button class="btn" data-a="voteNone">平票／無人出局</button>'+(dtied?'':'<button class="btn" data-a="mpOpen" data-key="D'+d+'">平票 → 進入 PK</button>')+'<button class="btn danger" data-a="boom">狼人自爆</button></div>'+(dtied?'':manPkHTML(G,'D'+d,seatsList(G).filter(function(n){return !isDead(G,n);})));
     }
   }
   var pre=seatsList(G).filter(function(m){return !isDead(G,m)||m===dd.out;});
@@ -1811,8 +2074,8 @@ function trigHTML(G){
   }).join('');
 }
 function viewOver(G){
-  var w={good:'好人陣營勝利',wolf:'狼人陣營勝利',third:'第三方勝利'}[G.winner]||'本局結束';
-  return '<div class="card center"><h2>'+w+'</h2><p class="muted" style="margin:8px 0 16px">紀錄表已完整保留，可匯出 PDF、下載 CSV，或存入歷史。</p><div class="btnrow" style="justify-content:center"><button class="btn primary" data-a="tab" data-t="sheet">查看紀錄表</button><button class="btn" data-a="pdf">匯出 PDF</button><button class="btn" data-a="csv">下載 CSV</button><button class="btn" data-a="exportCur">匯出文字</button><button class="btn" data-a="reopenGame">更正・回到遊戲</button><button class="btn" data-a="newGame">開新局</button></div></div>';
+  var w={good:'好人陣營勝利',wolf:'狼人陣營勝利',third:'第三方勝利',abort:'提前結束'}[G.winner]||'本局結束';
+  return '<div class="card center"><h2>'+w+'</h2>'+(G.winner==='abort'&&G.abortNote?'<p class="muted">備註：'+esc(G.abortNote)+'</p>':'')+'<p class="muted" style="margin:8px 0 16px">紀錄表已完整保留，可匯出 PDF、下載 CSV，或存入歷史。</p><div class="btnrow" style="justify-content:center"><button class="btn primary" data-a="tab" data-t="sheet">查看紀錄表</button><button class="btn" data-a="pdf">匯出 PDF</button><button class="btn" data-a="csv">下載 CSV</button><button class="btn" data-a="exportCur">匯出文字</button><button class="btn" data-a="reopenGame">更正・回到遊戲</button><button class="btn" data-a="newGame">開新局</button></div></div>';
 }
 
 /* --- 計時器 --- */
@@ -1957,7 +2220,7 @@ function viewHist(){
   var list=APP.history.slice().sort(function(a,b){var d=(new Date(a.created).getTime()||a.id||0)-(new Date(b.created).getTime()||b.id||0);return asc?d:-d;});
   var tool='<div class="btnrow" style="margin:8px 0 12px"><button class="chip lg'+(!asc?' cur':'')+'" data-a="histSort" data-v="new">開局時間：新到舊</button><button class="chip lg'+(asc?' cur':'')+'" data-a="histSort" data-v="old">舊到新</button><button class="btn" data-a="histExportAll">匯出全部歷史（JSON）</button></div>';
   return '<div class="card"><h2>歷史紀錄　<span class="muted">共 '+list.length+' 局</span></h2>'+tool+list.map(function(g){
-    var w={good:'好人勝',wolf:'狼人勝',third:'第三方勝'}[g.winner]||(g.phase==='over'?'已結束':'未完成');
+    var w={good:'好人勝',wolf:'狼人勝',third:'第三方勝',abort:'提前結束'+(g.abortNote?'（'+g.abortNote+'）':'')}[g.winner]||(g.phase==='over'?'已結束':'未完成');
     var shared=g.share!==false&&g.phase==='over';
     return '<div class="prow"><div class="pname"><b>'+fmtDT(g.created)+(g.no!=null?'　第 '+g.no+' 局':'')+'　'+esc(boardName(g))+(g.isTest?'　【測試】':'')+'</b><span class="muted">'+g.players+'人・'+esc(w)+'・共 '+Math.max(g.day,1)+' 天・玩家頁：'+(g.phase!=='over'?'未結束不公開':(shared?'公開':'不公開'))+'</span></div><div class="btnrow"><button class="btn" data-a="histOpen" data-id="'+g.id+'">檢視</button>'+(g.phase==='over'?'<button class="btn" data-a="histShare" data-id="'+g.id+'">'+(shared?'撤下':'公開')+'</button>':'')+'<button class="btn" data-a="histEdit" data-id="'+g.id+'">編輯</button><button class="btn danger" data-a="histDel" data-id="'+g.id+'">刪除</button></div></div>';
   }).join('')+'</div>';
@@ -2015,7 +2278,14 @@ function rvVotes(G,base){
 function reviewData(G){
   var seats=seatsList(G),sh=G.sh||{};
   var last=Math.max.apply(null,[1,G.day||0].concat(Object.keys(G.nights).map(Number)));
-  var rv={v:1,winner:G.winner||'',seats:[],sh:null,days:[]};
+  var rv={v:1,winner:G.winner||'',note:G.winner==='abort'?(G.abortNote||''):'',seats:[],sh:null,days:[]};
+  if(G.mvp&&G.mvp.done)rv.mvp={names:G.mvp.res.names.slice(),none:!!G.mvp.res.none};
+  if(G.dealMode==='phone'&&G.deal){
+    var apL=[];Object.keys(G.seatPerson||{}).forEach(function(n){var a=(G.appoint||{})[G.seatPerson[n]];if(apActive(a))apL.push({seat:+n,txt:apText(a)});});
+    if(apL.length)rv.ap=apL;
+    var swL=(G.deal.swaps||[]).filter(function(s){return s.ok;}).map(function(s){return {a:s.a,b:s.b};});
+    if(swL.length)rv.swaps=swL;
+  }
   seats.forEach(function(n){
     var r=roleOf(G,n),dth=G.deaths.filter(function(x){return x.seat===n;})[0];
     var cv=!!(G.conv&&G.conv.seat===n);
@@ -2045,6 +2315,13 @@ function reviewData(G){
 function exportText(G){
   var L=['【狼人殺・上帝手記】'+fmtDate(G.created),'板子：'+boardName(G)+'（'+G.players+'人）','','座位：'];
   seatsList(G).forEach(function(n){var r=roleOf(G,n);L.push('  '+n+'號 '+(r?r.name:'未登記')+(G.names[n]?'（'+G.names[n]+'）':'')+(G.cand.indexOf(n)>=0?'　上警':'')+(hasExtra(G,n)?'　＋加時':'')+(G.sheriff===n?'　警長':''));});
+  if(G.dealMode==='phone'&&G.deal){
+    var apT=[];Object.keys(G.seatPerson||{}).forEach(function(n){var a=(G.appoint||{})[G.seatPerson[n]];if(apActive(a))apT.push(n+'號 '+apText(a));});
+    if(apT.length)L.push('','指定：'+apT.join('；'));
+    var swT=(G.deal.swaps||[]).filter(function(s){return s.ok;});
+    if(swT.length)L.push('換牌：'+swT.map(function(s){return s.a+'↔'+s.b;}).join('、'));
+  }
+  if(G.mvp&&G.mvp.done)L.push('','MVP：'+(G.mvp.res.none?'流局（無人過半）':G.mvp.res.names.join('、')));
   var sh=G.sh||{};
   L.push('','警長競選：上警 '+(G.cand.length?G.cand.join('、')+' 號':'無')+'；'+(G.sheriff!=null?'警長 '+G.sheriff+' 號':(G.badgeLost?'警徽遺失':'未選出'))+(sh.uncontested?'；同額競選直接當選':'')+(sh.booms?'；自爆 '+sh.booms+' 次':''));
   L.push('加時 1 分鐘（每人限 1 次）：'+((G.extras||[]).length?(G.extras||[]).map(function(x){return x.seat+' 號（第'+CN[x.day]+'天）';}).join('、'):'未使用'));
@@ -2060,7 +2337,7 @@ function exportText(G){
   }
   var tl=voteLines(G);if(tl.length){L.push('','投票明細：');tl.forEach(function(x){L.push(x);});}
   L.push('');var pt=potions(G);L.push('女巫：解藥'+(pt.save?'已用':'未用')+'，毒藥'+(pt.poison?'已用':'未用'));
-  if(G.winner)L.push('結果：'+({good:'好人勝',wolf:'狼人勝',third:'第三方勝'}[G.winner]||''));
+  if(G.winner)L.push('結果：'+({good:'好人勝',wolf:'狼人勝',third:'第三方勝',abort:'提前結束'+(G.abortNote?'（'+G.abortNote+'）':'')}[G.winner]||''));
   return L.join('\n');
 }
 function csvCell(v){v=v==null?'':String(v);return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
@@ -2069,7 +2346,7 @@ function csvOf(G){
   var last=Math.max.apply(null,[1,G.day||0].concat(Object.keys(G.nights).map(Number)));
   var days=[];for(var i=1;i<=last;i++)days.push(i);
   var ws=wolfRowSeat(G,seats);
-  var win={good:'好人勝',wolf:'狼人勝',third:'第三方勝'}[G.winner]||'';
+  var win={good:'好人勝',wolf:'狼人勝',third:'第三方勝',abort:'提前結束'+(G.abortNote?'（'+G.abortNote+'）':'')}[G.winner]||'';
   var vs=G.votes||{},hasVotes=Object.keys(vs).length>0,cntOf=function(k,n){var g=voteGroups(G,k);return g[n]?g[n].length:'';},vt=function(k,n){var x=vs[k]&&vs[k][n];return x===undefined?'':(x===0?'棄票':x);};
   var head=['局ID','日期','板子','人數','結果','座位','暱稱','角色','陣營','上警','警長','加時','出局天','出局階段','出局原因'];
   days.forEach(function(d){head.push('第'+d+'夜行動');});
@@ -2177,7 +2454,21 @@ function modalHTML(){
     case 'idiot':
       inner='<h2>'+M.seat+' 號是傻瓜</h2><p>被放逐時可翻牌免死一次（之後失去投票權）。</p><div class="btnrow"><button class="btn primary" data-a="idiotFlip">翻牌免死</button><button class="btn danger" data-a="idiotDie">照常出局</button><button class="btn" data-a="closeModal">取消</button></div>';break;
     case 'win':
-      inner='<h2>結束本局</h2><p class="muted">選擇勝方，紀錄表會保留。</p><div class="btnrow"><button class="btn primary" data-a="win2" data-w="good">好人勝</button><button class="btn primary" data-a="win2" data-w="wolf">狼人勝</button><button class="btn primary" data-a="win2" data-w="third">第三方勝</button><button class="btn" data-a="closeModal">取消</button></div>';break;
+      inner='<h2>結束本局</h2><p class="muted">選擇勝方，紀錄表會保留。</p><div class="btnrow"><button class="btn primary" data-a="win2" data-w="good">好人勝</button><button class="btn primary" data-a="win2" data-w="wolf">狼人勝</button><button class="btn primary" data-a="win2" data-w="third">第三方勝</button><button class="btn" data-a="closeModal">取消</button></div><h3 style="margin-top:18px">沒有分出勝負？</h3><p class="muted">娛樂局、慶生局或因故中斷，可以提前結束並留備註（不進行 MVP 票選）。</p><input type="text" id="f-abort" maxlength="60" placeholder="備註（例如：慶生局玩到一半改玩別的）" style="width:100%;margin:8px 0"><div class="btnrow"><button class="btn" data-a="abort2">提前結束</button></div>';break;
+    case 'peek':{
+      var pn=M.seat;
+      inner='<h2>'+pn+' 號'+(G.names[pn]?'・'+esc(G.names[pn]):'')+'</h2>'+(G.seats[pn]?cardHTML(G,G.seats[pn]):'')+'<p class="muted" style="text-align:center">請玩家自己看，看完按關閉。建議用手機或立起螢幕避免旁人看到。</p><div class="btnrow"><button class="btn primary" data-a="closeModal">關閉</button></div>';break;}
+    case 'rerollpush':
+      inner='<h2>確認重抽？</h2><p>身分已經推送。重抽後會重新推送，玩家手機會顯示「身分已更新」。</p><div class="btnrow"><button class="btn primary" data-a="dealRollGo">重抽並重新推送</button><button class="btn" data-a="closeModal">取消</button></div>';break;
+    case 'swapfail':
+      inner='<h2>換牌不成功</h2><p>'+esc(M.why)+'</p><p class="muted">指定優先，沒有改動任何身分。玩家端不會看到這則提醒。</p><div class="btnrow"><button class="btn primary" data-a="closeModal">知道了</button></div>';break;
+    case 'appoint':{
+      var apx=(G.appoint||{})[M.pid]||{},pr2=personOf(M.pid)||{name:''};
+      var poolIds=Object.keys(G.pool).filter(function(id){return G.pool[id]>0&&ROLES[id];}).sort(function(a,b){return byCamp(ROLES[a],ROLES[b]);});
+      inner='<h2>指定：'+esc(pr2.name)+'</h2><h4>固定角色</h4><div class="chips">'+poolIds.map(function(id){return '<button class="chip'+(apx.role===id?' cur':'')+'" data-a="apRole" data-r="'+id+'">'+esc(ROLES[id].name)+'</button>';}).join('')+'</div>'+
+        '<h4>限制類別</h4><div class="chips">'+Object.keys(CATS).map(function(c){return '<button class="chip'+(apx.cat===c?' cur':'')+'" data-a="apCat" data-c="'+c+'">'+CATS[c]+'</button>';}).join('')+'</div>'+
+        '<h4>排除角色</h4><div class="chips">'+poolIds.map(function(id){return '<button class="chip'+((apx.excl||[]).indexOf(id)>=0?' cur':'')+'" data-a="apEx" data-r="'+id+'">'+esc(ROLES[id].name)+'</button>';}).join('')+'</div>'+
+        '<div class="btnrow" style="margin-top:12px"><button class="btn primary" data-a="closeModal">完成</button><button class="btn" data-a="apClear">清除指定</button></div>';break;}
     case 'saveboard':
       inner='<h2>另存為我的板子</h2><label for="f-bname">板子名稱</label><input type="text" id="f-bname" maxlength="20" placeholder="例如：預女獵守 13人"><div class="btnrow"><button class="btn primary" data-a="saveBoardDo">儲存</button><button class="btn" data-a="closeModal">取消</button></div>';break;
   }
@@ -2243,9 +2534,49 @@ ACT.ruleNoShoot=function(ds){mutate(function(G){
 });};
 ACT.start=function(){
   if(!canStart(APP.cur))return;
-  mutate(function(G){syncOrder(G);G.seats={};G.lovers=null;G.thief=null;G.conv=null;G.mech=null;G.lucky=null;G.knight=null;G.extras=[];G.badgeLog=[];G.created=new Date().toISOString();if(!G.watchCode)G.watchCode=genWatchCode();G.phase='play';G.day=1;G.stage='night';G.step=0;G.sh=newSh();});
+  mutate(function(G){syncOrder(G);G.seats={};G.lovers=null;G.thief=null;G.conv=null;G.mech=null;G.lucky=null;G.knight=null;G.extras=[];G.badgeLog=[];G.created=new Date().toISOString();if(!G.watchCode)G.watchCode=genWatchCode();G.phase='play';G.day=1;G.stage='night';G.step=0;G.sh=newSh();G.seatOpen=false;
+    if(G.dealMode==='phone'){G.stage='deal';G.deal={state:'draft',rev:0,rolls:0,swaps:[],drawer:null,drew:false};doGen(G);}else delete G.deal;});
   APP.ui.tab='play';render();
 };
+ACT.rotPick=function(ds){UI.rot=UI.rot===ds.k?null:ds.k;render();};
+ACT.rotCancel=function(){UI.rot=null;render();};
+ACT.rotApply=function(){var k=UI.rot;if(!k)return;UI.rot=null;mutate(function(G){
+  var m=rotMap(G,k),sp={},nm={};G.rotUndo={seatPerson:JSON.parse(JSON.stringify(G.seatPerson||{})),names:JSON.parse(JSON.stringify(G.names||{}))};
+  Object.keys(G.seatPerson||{}).forEach(function(n){var t=m[n]!=null?m[n]:+n;sp[t]=G.seatPerson[n];nm[t]=G.names[n];});
+  G.seatPerson=sp;Object.keys(G.names).forEach(function(n){if(!G.seatPerson[n])delete G.names[n];});Object.keys(nm).forEach(function(n){G.names[n]=nm[n];});});};
+ACT.rotUndo=function(){mutate(function(G){if(!G.rotUndo)return;G.seatPerson=G.rotUndo.seatPerson;G.names=G.rotUndo.names;delete G.rotUndo;});};
+ACT.mvpOpen=function(){mutate(function(G){G.mvp={open:true,done:false};});};
+ACT.mvpCancel=function(){mutate(function(G){G.mvp=null;});if(window.FB&&FB.user)FB.clearGame(APP.cur.id,['mvp']);};
+ACT.mvpClose=function(){mutate(function(G){var res=mvpSettle(G);G.mvp={open:false,done:true,res:res};});try{archiveGame(APP.cur);}catch(e){}};
+ACT.apOpen=function(ds){openModal({type:'appoint',pid:ds.pid});};
+function apEdit(fn){mutate(function(G){G.appoint=G.appoint||{};var a=G.appoint[UI.modal.pid]=G.appoint[UI.modal.pid]||{role:null,cat:null,excl:[]};a.excl=a.excl||[];fn(a);if(!apActive(a))delete G.appoint[UI.modal.pid];});}
+ACT.apRole=function(ds){apEdit(function(a){a.role=(a.role===ds.r)?null:ds.r;});};
+ACT.apCat=function(ds){apEdit(function(a){a.cat=(a.cat===ds.c)?null:ds.c;});};
+ACT.apEx=function(ds){apEdit(function(a){var i=a.excl.indexOf(ds.r);if(i>=0)a.excl.splice(i,1);else a.excl.push(ds.r);});};
+ACT.apClear=function(){mutate(function(G){if(G.appoint)delete G.appoint[UI.modal.pid];});};
+ACT.dealDrawer=function(ds){mutate(function(G){var D=G.deal;if(!D||D.state==='pushed')return;D.drawer=ds.pid||null;D.drew=false;delete D.anim;if(!D.drawer)D.drew=true;});};
+ACT.dealPeek=function(ds){openModal({type:'peek',seat:+ds.seat});};
+ACT.dealRoll=function(){var D=APP.cur.deal;if(!D)return;if(D.state==='pushed'){openModal({type:'rerollpush'});return;}mutate(function(G){doGen(G);});};
+ACT.dealRollGo=function(){UI.modal=null;mutate(function(G){if(doGen(G))dealPushAll(G);});};
+ACT.dealSwap=function(){
+  var a=+($('#f-swa')||{}).value,b=+($('#f-swb')||{}).value,G0=APP.cur;
+  var sl=seatsList(G0);if(sl.indexOf(a)<0||sl.indexOf(b)<0||a===b)return;
+  var why='',okk=true;
+  var chk=function(n,newRole){var pid=G0.seatPerson&&G0.seatPerson[n],ap=pid?(G0.appoint||{})[pid]:null;
+    if(apActive(ap)&&!apOk(ap,newRole)){okk=false;why=(why?why+'；':'')+((personOf(pid)||{}).name||n+'號')+' 的指定（'+apText(ap)+'）與換牌後的身分衝突';}};
+  chk(a,G0.seats[b]);chk(b,G0.seats[a]);
+  mutate(function(G){
+    if(okk){var t=G.seats[a];G.seats[a]=G.seats[b];G.seats[b]=t;}
+    G.deal.swaps.push({a:a,b:b,ok:okk,why:okk?'':why});
+  });
+  if(!okk)openModal({type:'swapfail',why:why});
+};
+ACT.dealPush=function(){mutate(function(G){dealPushAll(G);});};
+ACT.dealGo=function(){mutate(function(G){
+  var D=G.deal;if(!D)return;D.state=D.state==='pushed'?'pushed':D.state;
+  G.stage='night';G.step=0;
+  if((D.spare||[]).length===2&&seatsOfRole(G,'thief').length)G.thief={seat:null,opts:D.spare.slice(),chosen:null,buried:null};
+});};
 ACT.saveBoard=function(){openModal({type:'saveboard'});};
 ACT.saveBoardDo=function(){
   var name=($('#f-bname').value||'').trim();if(!name)return;
@@ -2270,8 +2601,20 @@ ACT.rosterAdd=function(){
 ACT.rosterEdit=function(){UI.rosterEdit=!UI.rosterEdit;render();};
 ACT.playToggle=function(ds){mutate(function(G){
   G.playing=G.playing||[];var i=G.playing.indexOf(ds.id);
-  if(i>=0){G.playing.splice(i,1);unseatPerson(G,ds.id);}else G.playing.push(ds.id);
+  if(i>=0){G.playing.splice(i,1);unseatPerson(G,ds.id);}else{G.playing.push(ds.id);G.spectators=(G.spectators||[]).filter(function(x){return x!==ds.id;});}
 });};
+ACT.specToggle=function(ds){mutate(function(G){
+  G.spectators=G.spectators||[];var i=G.spectators.indexOf(ds.id);
+  if(i>=0)G.spectators.splice(i,1);else{G.spectators.push(ds.id);G.playing=(G.playing||[]).filter(function(x){return x!==ds.id;});unseatPerson(G,ds.id);}
+});};
+ACT.dealMode=function(ds){mutate(function(G){G.dealMode=ds.m;if(ds.m!=='phone')G.seatOpen=false;});};
+ACT.seatOpenT=function(){mutate(function(G){G.seatOpen=!G.seatOpen;});};
+ACT.seatRelease=function(ds){var G=APP.cur;if(window.FB&&FB.user)Promise.resolve(FB.delDocIn('claims',G.id+'_'+ds.pid)).catch(function(){});};
+ACT.guestAdd=function(){
+  var el=$('#f-guest'),v=((el&&el.value)||'').trim();if(!v)return;
+  var p=addPerson(v);
+  mutate(function(G){G.spectators=G.spectators||[];if(G.spectators.indexOf(p.id)<0&&(G.playing||[]).indexOf(p.id)<0)G.spectators.push(p.id);});
+};
 ACT.personEdit=function(ds){openModal({type:'person',id:ds.id});};
 ACT.personSave=function(){
   var p=personOf(UI.modal.id),v=(($('#f-pname')||{}).value||'').trim();if(!p||!v)return;
@@ -2373,6 +2716,15 @@ ACT.vtApply=function(ds){
 };
 ACT.vtTie=function(ds){if(baseKeyOf(ds.key)==='S')ACT.sNoWinner();else ACT.voteNone();};
 function rollPk(pk){pk.start=pk.seats[Math.floor(Math.random()*pk.seats.length)];pk.dir=Math.random()<0.5?1:-1;}
+ACT.mpOpen=function(ds){UI.manPk=(UI.manPk===ds.key?null:ds.key);UI.manPkSel=[];render();};
+ACT.mpSeat=function(ds){var n=+ds.seat,s=(UI.manPkSel||[]).slice(),i=s.indexOf(n);if(i>=0)s.splice(i,1);else s.push(n);UI.manPkSel=s;render();};
+ACT.mpCancel=function(){UI.manPk=null;UI.manPkSel=[];render();};
+ACT.mpGo=function(ds){
+  var sel=(UI.manPkSel||[]).slice().sort(function(a,b){return a-b;});if(sel.length<2)return;
+  UI.manPk=null;UI.manPkSel=[];
+  mutate(function(G){G.pk=G.pk||{};var pk={seats:sel,start:0,dir:1};rollPk(pk);G.pk[ds.key]=pk;if(G.votes)delete G.votes[pkKeyOf(ds.key)];});
+  UI.vrecOpen[pkKeyOf(ds.key)]=true;render();
+};
 ACT.vtPk=function(ds){
   mutate(function(G){
     var g=voteGroups(G,ds.key),ts=Object.keys(g).map(Number).filter(function(t){return t!==0;}),r=voteTally(G,ds.key,ts);
@@ -2545,8 +2897,9 @@ ACT.mdead=function(){var n=UI.modal.seat;mutate(function(G){
   else{var day=(G.stage==='night'||G.stage==='n0')?Math.max(0,G.day-1):G.day;G.deaths.push({seat:n,day:day,phase:'D',cause:'手動'});}
 });};
 ACT.endGame=function(){openModal({type:'win'});};
-ACT.win=function(ds){mutate(function(G){G.phase='over';G.winner=ds.w;});archiveGame(APP.cur);};
-ACT.win2=function(ds){UI.modal=null;mutate(function(G){G.phase='over';G.winner=ds.w;});archiveGame(APP.cur);};
+ACT.win=function(ds){mutate(function(G){G.phase='over';G.winner=ds.w;delete G.abortNote;});archiveGame(APP.cur);};
+ACT.abort2=function(){var el=$('#f-abort'),note=((el&&el.value)||'').trim();UI.modal=null;mutate(function(G){G.phase='over';G.winner='abort';G.abortNote=note;});archiveGame(APP.cur);};
+ACT.win2=function(ds){UI.modal=null;mutate(function(G){G.phase='over';G.winner=ds.w;delete G.abortNote;});archiveGame(APP.cur);};
 ACT.reopenGame=function(){mutate(function(G){G.phase='play';G.winner=null;});};
 ACT.newGame=function(){openModal({type:'confirm',title:'開新局？',msg:'目前這局會存進「歷史」，新局沿用同一板子與人數，首夜再重新登記身分。',go:'newGameDo'});};
 ACT.newGameDo=function(){
@@ -2554,7 +2907,8 @@ ACT.newGameDo=function(){
   if(old.phase!=='setup'&&Object.keys(old.seatPerson||{}).length)APP.lastSeating={playing:(old.playing||[]).slice(),seatPerson:JSON.parse(JSON.stringify(old.seatPerson||{}))};
   if(old.phase!=='setup')archiveGame(old);
   if(old.watchCode&&window.FB&&FB.user){FB_WCODE=null;FB_LASTW='';Promise.resolve(FB.deleteWatch(old.watchCode)).catch(function(){});}
-  var g=newGame();g.pool=JSON.parse(JSON.stringify(old.pool));g.players=old.players;g.extraCards=old.extraCards||0;g.boardName=old.boardName;g.order=(old.order||defaultOrder(old.pool)).slice();g.rules=JSON.parse(JSON.stringify(old.rules||DEFAULT_RULES));
+  if(window.FB&&FB.user&&old.id){Promise.resolve(FB.clearGame(old.id,['claims','attempts','deal','full','mvp','req'])).catch(function(){});FB_SEATP=null;}
+  var g=newGame();g.dealMode=old.dealMode||'cards';g.pool=JSON.parse(JSON.stringify(old.pool));g.players=old.players;g.extraCards=old.extraCards||0;g.boardName=old.boardName;g.order=(old.order||defaultOrder(old.pool)).slice();g.rules=JSON.parse(JSON.stringify(old.rules||DEFAULT_RULES));
   APP.cur=g;UNDO=[];UI.modal=null;UI.regRole=null;UI.sBoom=false;stopT();T.left=T.total;APP.ui.tab='setup';render();
 };
 
@@ -2660,6 +3014,7 @@ document.addEventListener('click',function(e){
 document.addEventListener('keydown',function(e){
   if(e.key!=='Enter'||!e.target||!e.target.id)return;
   if(e.target.id==='f-newname'){e.preventDefault();ACT.rosterAdd();}
+  if(e.target.id==='f-guest'){e.preventDefault();ACT.guestAdd();}
   else if(e.target.id==='f-sitname'){e.preventDefault();ACT.sitNew();}
 });
 window.addEventListener('pagehide',persist);
