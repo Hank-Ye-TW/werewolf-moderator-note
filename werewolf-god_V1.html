@@ -648,13 +648,15 @@ function cardHTML(G,id,cls){
   return '<div class="rcard '+c.camp+(cls?' '+cls:'')+'"><div class="rname">'+esc(c.name)+'</div><div class="rcamp">'+c.label+'</div>'+c.notes.map(function(x){return '<div class="rnote">'+esc(x)+'</div>';}).join('')+'</div>';
 }
 function dealPushAll(G){
-  var D=G.deal;if(!D||!window.FB||!FB.user)return;
+  var D=G.deal;if(!window.FB||!FB.user){UI.pushRes={tot:0,ok:0,bad:1,err:'尚未登入上帝帳號，無法推送'};return;}if(!D)return;
   D.rev=(D.rev||0)+1;D.state='pushed';D.pushedAt=Date.now();
+  var tot=0,okn=0,bad=0,err='';UI.pushRes={tot:0,ok:0,bad:0,err:''};
   seatsList(G).forEach(function(n){
     var pid=G.seatPerson&&G.seatPerson[n];if(!pid||!G.seats[n])return;
-    var c=cardInfo(G,G.seats[n]),pr=personOf(pid);
-    Promise.resolve(FB.setDocIn('deal',G.id+'_'+pid,{gameId:G.id,pid:pid,seat:+n,name:pr?pr.name:'',role:c.role,roleName:c.name,camp:c.camp,campLabel:c.label,notes:c.notes,rev:D.rev,ts:Date.now()})).catch(function(){});
+    var c=cardInfo(G,G.seats[n]),pr=personOf(pid);tot++;
+    Promise.resolve(FB.setDocIn('deal',G.id+'_'+pid,{gameId:G.id,pid:pid,seat:+n,name:pr?pr.name:'',role:c.role,roleName:c.name,camp:c.camp,campLabel:c.label,notes:c.notes,rev:D.rev,ts:Date.now()})).then(function(){UI.pushRes.ok++;render();}).catch(function(e){UI.pushRes.bad++;UI.pushRes.err=(e&&(e.code||e.message))||'未知錯誤';render();});
   });
+  UI.pushRes.tot=tot;
 }
 function apCheck(G){
   var w=[],ap=G.appoint||{},cnt={};
@@ -1512,7 +1514,7 @@ function viewDeal(G){
   h+='<h4 style="margin-top:14px">預覽'+(pushed?'　<span class="tag ok">已推送（第 '+D.rev+' 版）</span>':'　<span class="tag">尚未推送</span>')+'</h4>';
   h+=seatsList(G).map(function(n){
     var pid=G.seatPerson&&G.seatPerson[n],lock=pid&&apActive(ap[pid]),cl=pid?claimOf(pid):null;
-    return '<div class="dealrow"><b>'+n+'</b><span style="flex:1">'+esc(G.names[n]||'')+(lock?' 🔒':'')+'</span><span><b>'+esc(roleOf(G,n)?roleOf(G,n).name:'—')+'</b></span><span class="tag'+(cl?' ok':'')+'">'+(pid?(cl?'手機':'未綁定'):'無名單')+'</span><button class="btn" data-a="dealPeek" data-seat="'+n+'">代看</button></div>';
+    return '<div class="dealrow"><b>'+n+'</b><span style="flex:1">'+esc(G.names[n]||'')+(lock?' 🔒':'')+'</span><span><b>'+esc(roleOf(G,n)?roleOf(G,n).name:'—')+'</b></span><span class="tag'+(cl?' ok':'')+'">'+(pid?(cl?'手機':'未綁定'):'無名單')+'</span>'+(cl?'':'<button class="btn" data-a="dealPeek" data-seat="'+n+'">代看（沒手機）</button>')+'</div>';
   }).join('');
   if((D.spare||[]).length)h+='<p class="note" style="margin-top:10px">剩牌（盜賊夜間選擇用）：'+D.spare.map(function(i){return esc(ROLES[i].name);}).join('、')+'</p>';
   h+='<div class="btnrow" style="margin-top:12px"><button class="btn" data-a="dealRoll">重抽</button></div></div>';
@@ -1524,7 +1526,7 @@ function viewDeal(G){
   h+='<div class="card"><div class="btnrow">'+
     '<button class="btn primary big" data-a="dealPush">'+(pushed?'重新推送':'推送給玩家')+'</button>'+
     '<button class="btn big" data-a="dealGo">進入天黑</button></div>'+
-    '<p class="muted" style="margin-top:8px">上帝說完「請確認角色身份」後再按推送；全部看完再進入天黑。</p></div>';
+    (UI.pushRes?(UI.pushRes.bad?'<p class="warn" style="margin-top:8px">⚠ 推送失敗 '+UI.pushRes.bad+' 筆：'+esc(UI.pushRes.err)+'。請截圖給開發者。</p>':'<p class="muted" style="margin-top:8px">已推送 '+UI.pushRes.ok+' / '+UI.pushRes.tot+' 位（沒有名單或未綁定手機的座位不計）。</p>'):'')+'<p class="muted" style="margin-top:8px">上帝說完「請確認角色身份」後再按推送；全部看完再進入天黑。</p></div>';
   return h;
 }
 function viewPlay(G){
