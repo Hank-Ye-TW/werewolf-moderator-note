@@ -737,8 +737,10 @@ function fbSyncSeat(){
   var G=APP.cur;if(!window.FB||!FB.user)return;
   var pe=seatPeople(G),want=(G.dealMode==='phone'&&G.seatOpen)?{gameId:G.id,open:true,people:pe,pids:pe.map(function(x){return x.pid;})}:null;
   var s=want?JSON.stringify(want):'';if(s===FB_SEATP)return;FB_SEATP=s;
-  if(want){want.updated=Date.now();Promise.resolve(FB.setDocIn('seat','current',want)).catch(function(){FB_SEATP=null;});}
-  else Promise.resolve(FB.delDocIn('seat','current')).catch(function(){FB_SEATP=null;});
+  if(want){want.updated=Date.now();var n0=want.people.length;
+    try{Promise.resolve(FB.setDocIn('seat','current',want)).then(function(){UI.seatPub={n:n0};UI.seatErr='';render();}).catch(function(e){FB_SEATP=null;UI.seatErr=(e&&(e.code||e.message))||'未知錯誤';render();});}
+    catch(e){FB_SEATP=null;UI.seatErr=(e&&(e.code||e.message))||'未知錯誤';render();}}
+  else{UI.seatPub=null;Promise.resolve(FB.delDocIn('seat','current')).catch(function(){FB_SEATP=null;});}
 }
 function fbSyncAll(){
   if(!window.FB||!FB.user||FB_APPLYING)return;
@@ -1389,6 +1391,9 @@ function seatManageCard(G,compact){
   if(!phone)return h+'</div>';
   var st=claimStats(G),open=!!G.seatOpen;
   h+='<div class="btnrow" style="margin-top:12px"><button class="btn'+(open?' primary':'')+'" data-a="seatOpenT">'+(open?'● 入座開放中（點此關閉）':'開放入座')+'</button><span class="muted">已綁定 '+st.boundPlay+' / '+st.playN+' 位下場玩家'+(st.people.length>st.playN?'，旁觀 '+(st.bound-st.boundPlay)+' / '+(st.people.length-st.playN):'')+'　全部綁定完會自動關閉</span></div>';
+  if(open&&UI.seatErr)h+='<p class="warn" style="margin-top:8px">⚠ 名單寫入玩家頁失敗：'+esc(UI.seatErr)+'。請截圖給開發者。</p>';
+  else if(open&&UI.seatPub)h+='<p class="muted" style="margin-top:8px">玩家頁名單已發布 '+UI.seatPub.n+' 人。</p>';
+  else if(open)h+='<p class="muted" style="margin-top:8px">正在發布名單到玩家頁…</p>';
   if(!FB_ONLINE())h+='<p class="warn" style="margin-top:8px">⚠ 尚未連線 Firebase，玩家頁看不到名單。</p>';
   if(st.dup.length)h+='<p class="warn" style="margin-top:8px">⚠ 有 '+st.dup.length+' 台裝置綁了不只一個名字，請檢查。</p>';
   if(!st.people.length)h+='<p class="muted" style="margin-top:8px">先在「今天誰下場」選好人員。</p>';

@@ -232,6 +232,7 @@ function claimPanel(){
   if(CPEND&&byPid[CPEND]){h+='<p style="font-weight:700;margin:10px 0">你是「'+esc(byPid[CPEND].name)+'」嗎？</p><div class="row"><button class="cbtn pri" data-cok="'+esc(CPEND)+'">確認</button><button data-ccancel="1">取消</button></div></section>';return h;}
   var me=MYP&&byPid[MYP.pid]&&!taken(MYP.pid)?MYP:null;
   if(me&&!PICKALL){h+='<div class="cchip me"><span>'+esc(byPid[me.pid].name)+'</span><span class="muted">前回記憶</span></div><div class="row" style="margin-top:8px"><button class="cbtn pri" data-cok="'+esc(me.pid)+'">我是'+esc(byPid[me.pid].name)+'，確認</button><button data-cother="1">不是我，重新選</button></div></section>';return h;}
+  if(!people.length)return h+'<p class="cwarn">名單是空的，請上帝確認「今天誰下場」並重新開放入座。</p></section>';
   h+=people.map(function(x){var t=taken(x.pid);return '<button class="cchip" '+(t?'disabled':'data-cpick="'+esc(x.pid)+'"')+'><span>'+esc(x.name)+(x.kind==='watch'?'　<small>旁觀</small>':'')+'</span><span class="muted">'+(t?'已綁定':'')+'</span></button>';}).join('');
   return h+'</section>';
 }
