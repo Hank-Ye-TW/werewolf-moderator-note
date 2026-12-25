@@ -522,6 +522,8 @@ function fixGame(g){
   var def=newGame();['extras','lovers','thief','conv','mech','lucky','knight','extraCards'].forEach(function(k){if(g[k]===undefined)g[k]=def[k];});
 }
 var APP=loadApp();
+if(APP.cur)APP.cur.seatOpen=false; /* 每次載入上帝端，入座一律先關閉 */
+var FB_BOOTCLOSE=true;
 try{var hh=localStorage.getItem(KEYH);if(hh)APP.history=JSON.parse(hh);else saveHistLocal();}catch(e){}
 [APP.cur].concat(APP.history||[]).forEach(fixGame);
 var UI={modal:null,hist:null,voteSel:null,boom:false,regRole:null,addOpen:false,sBoom:false,vrecOpen:{},voteTarget:null,rosterEdit:false,delId:null,histSort:'new'};
@@ -757,6 +759,7 @@ function fbSyncAll(){
 }
 function applyRemoteGame(data){
   if(!data){fbSyncAll();return;}
+  if(FB_BOOTCLOSE){FB_BOOTCLOSE=false;data.seatOpen=false;setTimeout(function(){try{fbSyncAll();}catch(e){}},50);}
   FB_APPLYING=true;APP.cur=data;fixGame(APP.cur);FB_LAST.game=JSON.stringify(APP.cur);UNDO=[];render();FB_APPLYING=false;
 }
 function applyRemoteRoster(list){
