@@ -773,8 +773,12 @@ function applyRemoteConfig(cfg){
   FB_APPLYING=true;APP.roleEdits=cfg.roleEdits||{};APP.customBoards=cfg.customBoards||[];FB_LAST.config=JSON.stringify({customBoards:APP.customBoards,roleEdits:APP.roleEdits});render();FB_APPLYING=false;
 }
 var HIST_DOC={};
+function isLocked(e){return e.locked!==undefined?!!e.locked:(e.phase==='over'&&!e.isTest);}
+var TRASH_DAYS=30;
+function visHist(){return APP.history.filter(function(x){return !x.deletedAt;});}
+function trashHist(){return APP.history.filter(function(x){return !!x.deletedAt;});}
 function histNumbers(){
-  var list=APP.history.filter(function(x){return x.phase==='over'&&!x.isTest;}).sort(function(a,b){return (new Date(a.created).getTime()||a.id||0)-(new Date(b.created).getTime()||b.id||0)||(a.id-b.id);});
+  var list=APP.history.filter(function(x){return x.phase==='over'&&!x.isTest&&!x.deletedAt;}).sort(function(a,b){return (new Date(a.created).getTime()||a.id||0)-(new Date(b.created).getTime()||b.id||0)||(a.id-b.id);});
   var m={},cnt={};list.forEach(function(x){var t=new Date(x.created).getTime();var k=isFinite(t)?new Date(t+8*3600000).toISOString().slice(0,10):'?';cnt[k]=(cnt[k]||0)+1;m[x.id]=cnt[k];});return m;
 }
 function histNo(e,m){if(e.phase!=='over'||e.isTest)return null;if(e.seqManual!=null&&isFinite(+e.seqManual))return +e.seqManual;return (m||histNumbers())[e.id]||null;}
@@ -786,7 +790,7 @@ function renumberHistory(){
 function histIdx(id){for(var i=0;i<APP.history.length;i++)if(APP.history[i].id===id)return i;return -1;}
 function syncReview(e){
   if(!window.FB||!FB.user)return;
-  var on=e.phase==='over'&&e.share!==false&&!!e.text;
+  var on=e.phase==='over'&&e.share!==false&&!!e.text&&!e.deletedAt;
   var rv=e.rv;if(on&&!rv){try{rv=reviewData(e);}catch(x){rv=null;}}
   var p=on?FB.saveReview(String(e.id),{id:e.id,created:e.created,boardName:e.boardName||'',players:e.players||0,winner:e.winner||'',note:e.winner==='abort'?(e.abortNote||''):'',text:e.text,rv:rv||null,no:(e.no==null?null:e.no),schema:HIST_SCHEMA,updated:Date.now()}):FB.deleteReview(String(e.id));
   Promise.resolve(p).catch(function(){});
@@ -805,12 +809,26 @@ function archiveGame(G){
   var e=JSON.parse(JSON.stringify(G)),i=histIdx(e.id);
   e.schema=HIST_SCHEMA;
   if(i>=0&&APP.history[i].share!==undefined)e.share=APP.history[i].share;else if(e.share===undefined)e.share=!e.isTest;
+  if(i>=0){if(APP.history[i].locked!==undefined)e.locked=APP.history[i].locked;if(APP.history[i].deletedAt)e.deletedAt=APP.history[i].deletedAt;}
   try{e.text=exportText(G);}catch(x){e.text='';}
   try{e.rv=reviewData(G);}catch(x){e.rv=null;}
   e.savedAt=Date.now();
   if(i>=0)APP.history[i]=e;else APP.history.unshift(e);
   var chg=renumberHistory();
   saveHistLocal();pushHistory(e);chg.forEach(function(x){if(x!==e)pushHistory(x);});
+}
+function purgeHistEntry(id){
+  APP.history=APP.history.filter(function(g){return g.id!==id;});
+  saveHistLocal();
+  if(window.FB&&FB.user){
+    (HIST_DOC[id]||[String(id)]).forEach(function(dk){Promise.resolve(FB.deleteHistory(dk)).catch(function(){});});
+    Promise.resolve(FB.deleteReview(String(id))).catch(function(){});
+  }
+  delete HIST_DOC[id];
+}
+function purgeTrash(){
+  var lim=Date.now()-TRASH_DAYS*86400000;
+  trashHist().filter(function(e){return e.deletedAt<lim;}).forEach(function(e){purgeHistEntry(e.id);});
 }
 function applyRemoteHistory(arr,fromCache){
   var cloud={},i;
@@ -833,7 +851,7 @@ function applyRemoteHistory(arr,fromCache){
   var list=ids.map(function(k){return cloud[k];}).concat(kept);
   list.forEach(fixGame);
   list.sort(function(a,b){return (new Date(b.created).getTime()||b.id||0)-(new Date(a.created).getTime()||a.id||0);});
-  APP.history=list;saveHistLocal();
+  APP.history=list;saveHistLocal();if(!fromCache)purgeTrash();
   var chg=renumberHistory();
   if(!fromCache&&window.FB&&FB.user){
     list.forEach(function(e){
@@ -2226,14 +2244,22 @@ function viewHist(){
     var g=APP.history.filter(function(x){return x.id===UI.hist;})[0];
     if(g)return '<div class="btnrow noprint" style="margin-bottom:12px"><button class="btn" data-a="histBack">← 返回歷史</button><button class="btn" data-a="pdf">匯出 PDF</button><button class="btn" data-a="csvH" data-id="'+g.id+'">下載 CSV</button><button class="btn" data-a="exportH" data-id="'+g.id+'">匯出文字</button></div>'+sheetHTML(g,false);
   }
-  if(!APP.history.length)return '<div class="card center"><h2>還沒有歷史紀錄</h2><p class="muted" style="margin-top:8px">宣布勝負時會自動存到這裡。</p></div>';
+  if(!visHist().length&&!trashHist().length)return '<div class="card center"><h2>還沒有歷史紀錄</h2><p class="muted" style="margin-top:8px">宣布勝負時會自動存到這裡。</p></div>';
   var asc=UI.histSort==='old';
-  var list=APP.history.slice().sort(function(a,b){var d=(new Date(a.created).getTime()||a.id||0)-(new Date(b.created).getTime()||b.id||0);return asc?d:-d;});
+  var list=visHist().sort(function(a,b){var d=(new Date(a.created).getTime()||a.id||0)-(new Date(b.created).getTime()||b.id||0);return asc?d:-d;});
   var tool='<div class="btnrow" style="margin:8px 0 12px"><button class="chip lg'+(!asc?' cur':'')+'" data-a="histSort" data-v="new">開局時間：新到舊</button><button class="chip lg'+(asc?' cur':'')+'" data-a="histSort" data-v="old">舊到新</button><button class="btn" data-a="histExportAll">匯出全部歷史（JSON）</button></div>';
   return '<div class="card"><h2>歷史紀錄　<span class="muted">共 '+list.length+' 局</span></h2>'+tool+list.map(function(g){
     var w={good:'好人勝',wolf:'狼人勝',third:'第三方勝',abort:'提前結束'+(g.abortNote?'（'+g.abortNote+'）':'')}[g.winner]||(g.phase==='over'?'已結束':'未完成');
     var shared=g.share!==false&&g.phase==='over';
-    return '<div class="prow"><div class="pname"><b>'+fmtDT(g.created)+(g.no!=null?'　第 '+g.no+' 局':'')+'　'+esc(boardName(g))+(g.isTest?'　【測試】':'')+'</b><span class="muted">'+g.players+'人・'+esc(w)+'・共 '+Math.max(g.day,1)+' 天・玩家頁：'+(g.phase!=='over'?'未結束不公開':(shared?'公開':'不公開'))+'</span></div><div class="btnrow"><button class="btn" data-a="histOpen" data-id="'+g.id+'">檢視</button>'+(g.phase==='over'?'<button class="btn" data-a="histShare" data-id="'+g.id+'">'+(shared?'撤下':'公開')+'</button>':'')+'<button class="btn" data-a="histEdit" data-id="'+g.id+'">編輯</button><button class="btn danger" data-a="histDel" data-id="'+g.id+'">刪除</button></div></div>';
+    return '<div class="prow"><div class="pname"><b>'+fmtDT(g.created)+(g.no!=null?'　第 '+g.no+' 局':'')+'　'+esc(boardName(g))+(g.isTest?'　【測試】':'')+'</b><span class="muted">'+g.players+'人・'+esc(w)+'・共 '+Math.max(g.day,1)+' 天・玩家頁：'+(g.phase!=='over'?'未結束不公開':(shared?'公開':'不公開'))+'</span></div><div class="btnrow"><button class="btn" data-a="histOpen" data-id="'+g.id+'">檢視</button>'+(g.phase==='over'?'<button class="btn" data-a="histShare" data-id="'+g.id+'">'+(shared?'撤下':'公開')+'</button>':'')+'<button class="btn" data-a="histEdit" data-id="'+g.id+'">編輯</button><button class="btn" data-a="histLock" data-id="'+g.id+'" title="鎖定後不能刪除">'+(isLocked(g)?'🔒':'🔓')+'</button>'+(isLocked(g)?'<button class="btn" disabled>刪除</button>':'<button class="btn danger" data-a="histDel" data-id="'+g.id+'">刪除</button>')+'</div></div>';
+  }).join('')+'</div>'+trashCard();
+}
+function trashCard(){
+  var t=trashHist().sort(function(a,b){return b.deletedAt-a.deletedAt;});
+  if(!t.length)return '';
+  return '<div class="card"><h2>回收桶　<span class="muted">共 '+t.length+' 局・'+TRASH_DAYS+' 天後自動清除</span></h2>'+t.map(function(g){
+    var left=Math.max(0,Math.ceil((g.deletedAt+TRASH_DAYS*86400000-Date.now())/86400000));
+    return '<div class="prow"><div class="pname"><b>'+fmtDT(g.created)+'　'+esc(boardName(g))+(g.isTest?'　【測試】':'')+'</b><span class="muted">'+g.players+'人・剩 '+left+' 天・玩家頁已撤下</span></div><div class="btnrow"><button class="btn primary" data-a="histRestore" data-id="'+g.id+'">還原</button><button class="btn danger" data-a="histPurge" data-id="'+g.id+'">永久刪除</button></div></div>';
   }).join('')+'</div>';
 }
 function voteLines(G){
@@ -2979,17 +3005,32 @@ ACT.copyExport=function(){
 };
 ACT.histOpen=function(ds){UI.hist=+ds.id;render();};
 ACT.histBack=function(){UI.hist=null;render();};
-ACT.histDel=function(ds){UI.delId=+ds.id;openModal({type:'confirm',title:'刪除這局紀錄？',msg:'會同時刪除這台裝置與雲端的紀錄，也會從玩家頁撤下，無法復原。',go:'histDelDo'});};
-ACT.histDelDo=function(){
-  var id=UI.delId;UI.modal=null;
-  APP.history=APP.history.filter(function(g){return g.id!==id;});
-  var chg=renumberHistory();saveHistLocal();chg.forEach(function(x){pushHistory(x);});
-  if(window.FB&&FB.user){
-    (HIST_DOC[id]||[String(id)]).forEach(function(dk){Promise.resolve(FB.deleteHistory(dk)).catch(function(){});});
-    Promise.resolve(FB.deleteReview(String(id))).catch(function(){});
-  }
-  delete HIST_DOC[id];render();
+ACT.histLock=function(ds){
+  var i=histIdx(+ds.id);if(i<0)return;var e=APP.history[i];
+  if(isLocked(e)){UI.lockId=e.id;openModal({type:'confirm',title:'解除鎖定？',msg:'解除後這局可以被刪除（會先進回收桶，'+TRASH_DAYS+' 天內可還原）。',go:'histUnlockDo'});return;}
+  e.locked=true;saveHistLocal();pushHistory(e);render();
 };
+ACT.histUnlockDo=function(){
+  var i=histIdx(UI.lockId);UI.modal=null;if(i<0){render();return;}
+  var e=APP.history[i];e.locked=false;saveHistLocal();pushHistory(e);render();
+};
+ACT.histDel=function(ds){
+  var i=histIdx(+ds.id);if(i<0||isLocked(APP.history[i]))return;
+  UI.delId=+ds.id;openModal({type:'confirm',title:'移到回收桶？',msg:'這局會從歷史清單與玩家頁撤下，放進回收桶；'+TRASH_DAYS+' 天內可以還原，之後才會永久清除。',go:'histDelDo'});
+};
+ACT.histDelDo=function(){
+  var i=histIdx(UI.delId);UI.modal=null;if(i<0||isLocked(APP.history[i])){render();return;}
+  var e=APP.history[i];e.deletedAt=Date.now();
+  var chg=renumberHistory();saveHistLocal();pushHistory(e);chg.forEach(function(x){if(x!==e)pushHistory(x);});
+  render();
+};
+ACT.histRestore=function(ds){
+  var i=histIdx(+ds.id);if(i<0)return;var e=APP.history[i];delete e.deletedAt;
+  var chg=renumberHistory();saveHistLocal();pushHistory(e);chg.forEach(function(x){if(x!==e)pushHistory(x);});
+  render();
+};
+ACT.histPurge=function(ds){UI.delId=+ds.id;openModal({type:'confirm',title:'永久刪除？',msg:'會同時刪除這台裝置與雲端的紀錄，無法復原。',go:'histPurgeDo'});};
+ACT.histPurgeDo=function(){var i=histIdx(UI.delId);UI.modal=null;if(i>=0&&APP.history[i].deletedAt)purgeHistEntry(APP.history[i].id);render();};
 ACT.histShare=function(ds){
   var i=histIdx(+ds.id);if(i<0)return;var e=APP.history[i];
   e.share=(e.share===false);
