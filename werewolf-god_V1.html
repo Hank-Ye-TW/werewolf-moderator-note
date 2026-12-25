@@ -288,7 +288,8 @@ var FB={
 window.FB=FB;
 
 var unsub=[];
-onAuthStateChanged(auth,function(u){
+onAuthStateChanged(auth,function(u0){
+  var u=(u0&&u0.isAnonymous)?null:u0;FB.anon=!!(u0&&u0.isAnonymous);
   FB.user=u;FB.authReady=true;
   (unsub||[]).forEach(function(f){try{f();}catch(e){}});unsub=[];
   if(u){
@@ -856,7 +857,7 @@ function wireFB(){
 function fbGateView(){
   if(!window.FB)return '';
   if(!FB.authReady)return '<div class="overlay"><div class="modal" role="dialog" aria-modal="true"><h2>🐺 上帝手記</h2><p class="muted">連線中…</p></div></div>';
-  if(!FB.user)return '<div class="overlay"><div class="modal" role="dialog" aria-modal="true"><h2>🐺 上帝手記</h2><p class="muted">輸入通關密語以連線共用資料。</p>'+
+  if(!FB.user)return '<div class="overlay"><div class="modal" role="dialog" aria-modal="true"><h2>🐺 上帝手記</h2><p class="muted">輸入通關密語以連線共用資料。</p>'+(FB.anon?'<p class="warn">這個瀏覽器目前登入的是玩家匿名帳號（可能曾在同一個瀏覽器開過玩家頁），請重新登入上帝帳號。之後請用不同的瀏覽器或無痕視窗開玩家頁。</p>':'')+
     '<input id="f-fbpass" type="password" placeholder="密語" style="width:100%;margin:10px 0" autocomplete="current-password">'+
     (FB_ERR?'<p class="warn">'+esc(FB_ERR)+'</p>':'')+
     '<div class="btnrow nav"><button class="btn primary big" data-a="fbLogin">登入</button></div></div></div>';

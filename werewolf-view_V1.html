@@ -117,7 +117,7 @@ try{MYP=JSON.parse(localStorage.getItem('wwMe')||'null');}catch(e){}
 onAuthStateChanged(auth,function(u){UID=u?u.uid:null;if(u)watchClaims();render();});
 function ensureAuth(){
   if(AUTHP)return AUTHP;
-  AUTHP=signInAnonymously(auth).catch(function(e){AUTHERR='無法連線（'+(e&&e.code?e.code:'登入失敗')+'）';AUTHP=null;render();});
+  AUTHP=(auth.authStateReady?auth.authStateReady():Promise.resolve()).then(function(){if(!auth.currentUser)return signInAnonymously(auth);}).catch(function(e){AUTHERR='無法連線（'+(e&&e.code?e.code:'登入失敗')+'）';AUTHP=null;render();});
   return AUTHP;
 }
 function curGid(){return SEAT&&SEAT.open?SEAT.gameId:(P&&P.gameId)||null;}
