@@ -330,10 +330,11 @@ var sum=function(o){return Object.keys(o).reduce(function(a,k){return a+(o[k]||0
 var CAMPS={wolf:'狼人陣營',god:'神職',third:'第三方',good:'平民'};
 var CAMP_ORDER=['wolf','god','third','good'];
 var ROLES={
-  fear:{name:'恐魔',short:'恐魔',camp:'wolf',sort:1,order:10,targets:1,verb:'恐',none:'不恐',
-    desc:'狼人陣營。每晚最先睜眼，可恐嚇一名玩家。',
-    tips:['每晚最先睜眼，之後才輪到狼人。','不恐嚇時，紀錄表記「不恐」。','恐嚇的實際效果依你們的板子規則，可在角色庫補充。'],
-    script:['恐魔請睜眼。','今晚你要恐嚇誰？（不恐嚇請比 X）','恐魔請閉眼。']},
+  fear:{name:'恐魔',short:'恐魔',camp:'wolf',sort:1,order:8,targets:1,verb:'恐',none:'不恐',canBoom:false,noSelfKnife:true,sheetKey:'nightmare',
+    steps:[{k:'nightmare',order:8,title:'恐魔',short:'恐魔'}],
+    desc:'狼人陣營。每晚先單獨睜眼恐懼一名玩家，該人當晚無法使用技能；之後再與狼隊一起睜眼刀人。不能自爆、不能自刀（機制與夢魘相同）。',
+    tips:['不能連續兩晚恐懼同一人。','不能自爆、不能自刀。','首夜恐懼到狼人陣營的人（含黑狼王）時，當晚狼人判定空刀。','被恐懼者當晚技能鎖定：攝夢人沒有夢遊者、女巫看不到刀口也不能用藥、預言家不能查驗、獵人死亡不能開槍。恐懼只限當晚。'],
+    script:['恐魔請睜眼。','今晚你要恐懼誰？','恐魔請閉眼。']},
   nightmare:{name:'夢魘',short:'夢魘',camp:'wolf',sort:1,order:8,targets:1,verb:'恐',none:'不恐',canBoom:false,noSelfKnife:true,
     desc:'狼人陣營。每晚先單獨睜眼恐懼一名玩家，該人當晚無法使用技能；之後再與狼隊一起睜眼刀人。不能自爆，可被自刀排除。',
     tips:['不能連續兩晚恐懼同一人。','不能自爆、不能自刀。','首夜恐懼到其他小狼時，當晚狼人判定空刀。','被恐懼者當晚技能鎖定：攝夢人沒有夢遊者、女巫看不到刀口也不能用藥、預言家不能查驗、獵人死亡不能開槍。'],
@@ -363,7 +364,7 @@ var ROLES={
     script:['攝夢人請睜眼。','今晚你要攝夢誰？','攝夢人請閉眼。']},
   witch:{name:'女巫',short:'女巫',camp:'god',sort:4,order:45,kind:'witch',
     desc:'擁有一瓶解藥與一瓶毒藥，各限用一次。',
-    tips:['同一夜只能使用一瓶藥。','被毒殺的獵人／黑狼王不能開槍。','首夜可否自救，依你們的板子規則。'],
+    tips:['同一夜只能使用一瓶藥。','被毒殺的獵人／黑狼王不能開槍。','全程不能自救（程式已限制）。'],
     script:['女巫請睜眼。','女巫請閉眼。']},
   demonhunter:{name:'獵魔人',short:'獵魔',camp:'god',sort:5,order:50,from:2,targets:1,verb:'獵',none:'不獵殺',
     desc:'第二晚起，每晚可獵殺一名玩家。',
@@ -390,17 +391,17 @@ var ROLES={
     tips:['白天出局，帶走前一晚睡的人；夜晚出局，帶走當晚睡的人。','獵人槍、狼王槍帶走她，也會連帶。','只有被騎士驗中時，她自己單獨出局。'],
     script:['狼美人請睜眼。','今晚你要睡誰？（不睡請比 X）','狼美人請閉眼。']},
   mechwolf:{name:'機械狼',short:'機狼',camp:'wolf',sort:6,order:37,loner:true,canBoom:false,
-    steps:[{k:'mechwolf',order:37,kind:'mech'}],
+    steps:[{k:'mechwolf',order:37,kind:'mech'},{k:'mechgun',order:99,kind:'mechgun',title:'機械狼（開槍手勢）',short:'機狼手勢'}],
     desc:'狼人陣營，不能自爆，不與狼隊互認。首夜選一個座位學習他的身分，第 2 晚起可用學到的技能。其他狼全數出局後，才在狼人殺人階段睜眼。',
-    tips:['學到通靈師：每晚可查真實身分。','學到女巫：1 瓶毒藥（整局 1 次）。','學到守衛：1 個無敵護盾，可護任何人、擋任何夜間傷害（含毒），成功擋下 1 次後失效。','學到狼人：覺醒刀，整局 1 次，第 2 晚起任選一晚。','學到其他身分：只是被通靈師查到時顯示的身分。','必須先於狼人睜眼，因為要告知他是否要在狼人階段睜眼。']},
+    tips:['學到通靈師：每晚可查真實身分。','學到女巫：1 瓶毒藥（整局 1 次），守衛的保護擋不住毒。','學到獵人：死亡時可開槍（第 1 天白天被放逐也可以），被毒、殉情等悶槍死因不能開槍；從學到的那一晚起，夜晚最後會有「開槍手勢」步驟。','學到守衛：1 個無敵護盾，可護任何人、擋任何夜間傷害（含毒），成功擋下 1 次後失效。','學到狼人：覺醒刀，整局 1 次，第 2 晚起任選一晚。','學到其他身分：只是被通靈師查到時顯示的身分。','必須先於狼人睜眼，因為要告知他是否要在狼人階段睜眼。']},
   wolfbrother:{name:'狼兄',short:'狼兄',camp:'wolf',sort:7,order:8,sheetKey:null,inTeam:true,canBoom:false,noSelfKnife:true,
     steps:[{k:'brothers',order:8,kind:'brothers',title:'狼兄弟',short:'狼兄弟'}],
-    desc:'狼人陣營，不能自爆，沒有其他技能。出局後，狼弟會在下一晚發動復仇刀。',
+    desc:'狼人陣營，不能自爆、不能自刀，沒有其他技能。出局後（白天或夜晚），狼弟在下一個夜晚發動復仇刀。',
     tips:['首夜狼兄、狼弟先睜眼互認（不溝通）。','狼人階段，狼兄可告知其他小狼狼弟在哪裡。','狼兄未出局時，狼弟被預言家驗是好人。']},
-  wolfyounger:{name:'狼弟',short:'狼弟',camp:'wolf',sort:8,order:8,sheetKey:'brothers',loner:true,canBoom:false,
+  wolfyounger:{name:'狼弟',short:'狼弟',camp:'wolf',sort:8,order:8,sheetKey:'brothers',loner:true,
     steps:[{k:'brothers',order:8,kind:'brothers',title:'狼兄弟',short:'狼兄弟'}],
-    desc:'狼人陣營，不能自爆。狼兄出局的下一晚，發動 1 次復仇刀；其他狼全數出局後才加入狼隊刀人，但一直算狼陣營。',
-    tips:['復仇刀整局只有 1 次，與狼人照常的刀並行。','復仇刀可被解藥、守衛擋；同一人被兩刀時只擋 1 刀。','好人必須連狼弟也放逐才會贏。']},
+    desc:'狼人陣營，可以自爆。狼兄出局（白天或夜晚）後的下一個夜晚，必須發動 1 次復仇刀；使用後的隔一晚入隊，和狼隊一起刀人。入隊前不與狼隊互認，一直算狼陣營。',
+    tips:['復仇刀整局只有 1 次，必須使用，與狼人照常的刀並行。','復仇刀可被解藥、守衛擋；同一人被兩刀時只擋 1 刀。','好人必須連狼弟也放逐才會贏。','第 2 晚起每晚單獨睜眼，上帝以手勢告知：能否復仇、是否入隊。']},
   gargoyle:{name:'石像鬼',short:'石像鬼',camp:'wolf',sort:9,order:44,loner:true,canBoom:false,
     steps:[{k:'gargoyle',order:44,kind:'garg'}],
     desc:'狼人陣營，不能自爆，與其他狼互不相認。每晚單獨睜眼查驗 1 人的具體身分；其他狼全數出局後，才在狼人殺人階段睜眼刀人。',
@@ -436,14 +437,23 @@ var ROLES={
     steps:[{k:'blackmarket',order:42.2,kind:'bm',title:'黑市商人',short:'黑市'},{k:'lucky',order:42.4,kind:'lucky',title:'幸運兒',short:'幸運兒'}],
     desc:'首夜選 1 位幸運兒，並決定給他預言家查驗、女巫毒藥、獵人獵槍其中一種。選到好人：交易成功；選到狼人陣營（含狼弟）：交易失敗，黑市商人第 1 晚出局。',
     tips:['幸運兒在繞場階段睜眼，得知自己的身分與技能。','幸運兒的技能第 2 晚起才能用，整局 1 次，在幸運兒自己的睜眼階段使用。','幸運兒若本來就是神職，本職照常、禮物技能另外算。','獵槍型不是夜間動作，是死亡時可開槍。']},
+  superblackmarket:{name:'超級黑市商人',short:'超黑',camp:'god',sort:15,canBoom:false,sheetKey:'sbm',
+    steps:[{k:'sbmlearn',order:9,kind:'sbmlearn',title:'超級黑市商人（得知好壞）',short:'超黑好壞'},
+      {k:'sbm',order:62,kind:'sbm',title:'超級黑市商人（發禮物）',short:'超黑'},
+      {k:'sbmtour',order:63,kind:'sbmtour',title:'繞場通知幸運兒',short:'通知'},
+      {k:'sbmseer',order:64,kind:'sbmseer',title:'查驗幸運兒',short:'查驗禮物'},
+      {k:'sbmpoison',order:65,kind:'sbmpoison',title:'毒藥幸運兒',short:'毒藥禮物'},
+      {k:'sbmgun',order:66,kind:'sbmgun',title:'槍牌幸運兒',short:'槍牌禮物'}],
+    desc:'首夜把「查驗」「毒藥」「槍牌」三個禮物分別發給三位不同的人（不能發給自己）。三位中至少 1 名狼陣營（含狼弟）→ 好商人（好人陣營，屠邊算神職）；三位都是好人 → 壞商人（第 2 晚起加入狼隊，屠邊算狼隊）。',
+    tips:['第 2 晚由上帝用手勢告知超級黑市商人是好商人還是壞商人。','壞商人：第 2 晚起加入狼隊一起刀人；不能自爆；可以被自刀；第 2 晚起被預言家驗為查殺（首夜驗都是好人）。','陣營從發禮物當下就計入屠邊與勝負，包含黑商第 1 天就出局的情況。','身分卡：陣營寫「尚未確定」，不顯示類別。']},
   thief:{name:'盜賊',short:'盜賊',camp:'third',sort:2,order:1,
     steps:[{k:'thief',order:1,kind:'thief'}],
     desc:'首夜最早睜眼，從白天抽定的 2 張牌中選 1 張作為新身分，另一張埋掉（本局沒有這個身分）。',
     tips:['2 張牌不會都是狼人牌。','若其中有狼人牌，盜賊必須選狼人牌，不能改選好人。','選項不會有邱比特。']},
   cupid:{name:'邱比特',short:'邱比特',camp:'third',sort:3,order:2,targets:2,verb:'連',none:'不連線',
     steps:[{k:'cupid',order:2,kind:'cupid'},{k:'cupidtour',order:3,kind:'note',title:'繞場點情侶',short:'點情侶'}],
-    desc:'首夜選 2 位玩家配對成情侶（不能選自己），與情侶共享勝利條件。邱比特出局不影響勝負，也不計入任何陣營人數。',
-    tips:['2 狼：與狼陣營同勝；2 好人：與好人同勝；1 狼 1 好人：情侶與邱比特成第三方，需屠城才勝。','一方死亡，另一方殉情（殉情者的槍被悶掉）。'],
+    desc:'首夜選 2 位玩家配對成情侶（可以連自己），陣營依配對結果決定。邱比特出局（白天或夜晚）不計入任何陣營的出局數，也不計入屠邊。',
+    tips:['2 好人：與好人同勝；2 狼：與狼同勝。','邱比特連自己：配到好人 → 跟隨好人勝利條件；配到狼 → 跟隨狼人勝利條件。','1 狼 1 好人（邱比特沒連自己）：情侶與邱比特成第三方，需把其他好人和狼全數出局才勝，情侶必須活到最後，邱比特存活與否不影響。','情侶一方死亡，另一方一定殉情（邱比特連自己時也一樣），殉情者封槍。'],
     script:['邱比特請睜眼。','請選擇兩位玩家連線。','邱比特請閉眼。']},
   villager:{name:'平民',short:'民',camp:'good',sort:1,
     desc:'沒有技能，靠發言與投票找出狼人。',tips:['首夜出局者是否有遺言，依你們的規則。']}
@@ -452,14 +462,14 @@ Object.keys(ROLES).forEach(function(k){ROLES[k].id=k;});
 
 var DEFAULT_RULES={boom:'double',hunterNoShoot:['毒'],regMode:'eyes'};
 var NOSHOOT_CAUSES=['刀','毒','放逐','夢死','獵殺','開槍'];
-var HARD_MUTE=['殉情','連帶','夢殺'];
+var HARD_MUTE=['殉情','連帶','夢殺','慢毒'];
 var STEP={wolves:{key:'wolves',role:'wolf',roles:['wolf'],kind:'wolves',order:40,title:'狼人',short:'狼人'}};
 Object.keys(ROLES).forEach(function(id){
   var r=ROLES[id];
   var add=function(s){var o=STEP[s.k];if(!o){o=STEP[s.k]={key:s.k,role:id,roles:[],kind:s.kind||'target',order:s.order,title:s.title||r.name,short:s.short||s.title||r.name};}if(o.roles.indexOf(id)<0)o.roles.push(id);};
   if(r.steps)r.steps.forEach(add);else if(r.order!=null)add({k:id,order:r.order,kind:r.kind});
 });
-function stepTitle(k){return STEP[k]?STEP[k].title:(ROLES[k]?ROLES[k].name:k);}
+function stepTitle(k){if(k==='nightmare'){var P0=(APP&&APP.cur&&APP.cur.pool)||{};return P0.fear>0?'恐魔':'夢魘';}return STEP[k]?STEP[k].title:(ROLES[k]?ROLES[k].name:k);}
 function isTeamRole(id){var r=ROLES[id];return !!r&&r.camp==='wolf'&&!r.loner&&(r.order==null||!!r.inTeam);}
 function ordVal(k){return STEP[k]?STEP[k].order:(ROLES[k]&&ROLES[k].order!=null?ROLES[k].order:90);}
 function defaultOrder(pool){
@@ -485,6 +495,7 @@ var BOARDS=[
   {id:'b10',name:'石像鬼・守墓人局',note:'3小狼＋石像鬼＋預言家＋女巫＋守墓人＋獵人＋4民（12人）',pool:{wolf:3,gargoyle:1,seer:1,witch:1,gravekeeper:1,hunter:1,villager:4},order:['gravekeeper','wolves','gargoyle','witch','seer','hunter']},
   {id:'b11',name:'獵人局（娛樂）',note:'8獵人＋4小狼。首夜狼人互認不殺人；放逐後獵人開槍連鎖，到打中狼人或獵人悶槍才天黑。',pool:{hunter:8,wolf:4},order:['wolves'],rules:{huntGame:true,noSheriff:true,hostage:true,fill:'hunter',hunterNoShoot:[]}},
   {id:'b12',name:'夢魘・攝夢人局',note:'夢魘＋3小狼＋預言家＋女巫＋攝夢人＋獵人＋4民（12人）。夢魘每晚先單獨恐懼1人（該人當晚技能鎖定），再與狼隊一起刀人；首夜恐懼到小狼則當晚空刀。',pool:{nightmare:1,wolf:3,seer:1,witch:1,dreamer:1,hunter:1,villager:4},order:['nightmare','wolves','witch','seer','dreamer','hunter']},
+  {id:'b14',name:'超級黑市商人局',note:'狼兄＋狼弟＋2小狼＋超級黑市商人＋預言家＋女巫＋守衛＋4民（12人，沒有獵人）',pool:{wolfbrother:1,wolfyounger:1,wolf:2,superblackmarket:1,seer:1,witch:1,guard:1,villager:4}},
   {id:'b13',name:'純白狼巫局',note:'狼巫＋3小狼＋純白之女＋女巫＋獵人＋守衛＋4民（12人）；13人版加 1 民即可。狼巫與純白之女每晚查驗，第 2 晚起查到對方陣營（狼巫查到純白之女／純白之女查到狼）即驗殺。',pool:{wolfwitch:1,wolf:3,purewhite:1,witch:1,hunter:1,guard:1,villager:4},order:['guard','wolves','witch','hunter','wolfwitch','purewhite','wolfwitch2']}
 ];
 BOARDS.forEach(function(b){if(!b.order)b.order=defaultOrder(b.pool);b.rules=Object.assign(JSON.parse(JSON.stringify(DEFAULT_RULES)),b.rules||{});});
@@ -493,7 +504,7 @@ BOARDS.forEach(function(b){if(!b.order)b.order=defaultOrder(b.pool);b.rules=Obje
 var KEY='werewolf-god-notes-v1',KEYH='werewolf-god-history-v1',KEYS='werewolf-god-histsync-v1',HIST_SCHEMA=2;
 function newSh(){return {step:'cand',status:'idle',order:null,booms:0,boomSeats:[],boomSeat:null,boomDay:null,goNight:false,withdrawn:[],resumed:false,uncontested:false};}
 function newGame(){return {id:Date.now(),created:new Date().toISOString(),boardName:'',players:0,pool:{},seats:{},names:{},order:[],rules:JSON.parse(JSON.stringify(DEFAULT_RULES)),
-  phase:'setup',day:0,stage:'setup',step:0,nights:{},days:{},deaths:[],cand:[],sheriff:null,sheriffDone:false,badgeLost:false,sh:newSh(),votes:{},extras:[],lovers:null,thief:null,conv:null,mech:null,lucky:null,knight:null,extraCards:0,playing:[],seatPerson:{},trig:{},idiot:{},winner:null};}
+  phase:'setup',day:0,stage:'setup',step:0,nights:{},days:{},deaths:[],cand:[],sheriff:null,sheriffDone:false,badgeLost:false,sh:newSh(),votes:{},extras:[],lovers:null,thief:null,conv:null,mech:null,lucky:null,sbm:null,knight:null,extraCards:0,playing:[],seatPerson:{},trig:{},idiot:{},winner:null};}
 function freshApp(){return {v:2,theme:null,settings:{},roster:[],lastSeating:null,roleEdits:{},customBoards:[],history:[],cur:newGame(),ui:{tab:'setup'}};}
 function loadApp(){
   try{
@@ -519,7 +530,9 @@ function fixGame(g){
   if(!g)return;
   if(g.extra&&!g.extras)g.extras=[{seat:g.extra.seat,day:g.extra.day}];
   delete g.extra;
-  var def=newGame();['extras','lovers','thief','conv','mech','lucky','knight','extraCards'].forEach(function(k){if(g[k]===undefined)g[k]=def[k];});
+  if(g.nights)Object.keys(g.nights).forEach(function(k){var a=g.nights[k]&&g.nights[k].act;if(a&&a.fear&&!a.nightmare){a.nightmare=a.fear;delete a.fear;}});
+  if(g.order&&g.order.indexOf('fear')>=0)g.order=g.order.map(function(k){return k==='fear'?'nightmare':k;});
+  var def=newGame();['extras','lovers','thief','conv','mech','lucky','sbm','knight','extraCards'].forEach(function(k){if(g[k]===undefined)g[k]=def[k];});
 }
 var APP=loadApp();
 if(APP.cur)APP.cur.seatOpen=false; /* 每次載入上帝端，入座一律先關閉 */
@@ -636,11 +649,11 @@ function doGen(G){
 }
 function boardConv(G){var p=G.pool||{};return !!(p.gargoyle2>0||p.thief>0||p.cupid>0||p.superblackmarket>0);}
 function cardInfo(G,id){
-  var r=ROLES[id]||{name:id,camp:'good'},tbd=(id==='thief'||id==='cupid');
+  var r=ROLES[id]||{name:id,camp:'good'},tbd=(id==='thief'||id==='cupid'||id==='superblackmarket');
   var camp=tbd?'tbd':(r.camp==='wolf'?'evil':(r.camp==='third'?'third':'good'));
-  var label={good:'好人陣營',evil:'邪惡陣營',third:'第三方',tbd:'陣營待確認'}[camp],notes=[];
-  if(tbd)notes.push('你的夜間選擇將決定你所屬的陣營');
-  if(boardConv(G))notes.push('本局涉及轉化，陣營可能變化');
+  var label={good:'好人陣營',evil:'邪惡陣營',third:'第三方',tbd:'尚未確定'}[camp],notes=[];
+  if(tbd&&id!=='superblackmarket')notes.push('你的夜間選擇將決定你所屬的陣營');
+  if(boardConv(G))notes.push('本局所屬陣營尚未確定');
   return {role:id,name:r.name,camp:camp,label:label,notes:notes};
 }
 function cardHTML(G,id,cls){
@@ -907,6 +920,7 @@ var campOf=function(G,n){
   }
   if(G.lovers&&G.lovers.indexOf(n)>=0&&loversType(G)==='third')return 'third';
   if(id==='thief')return 'good';
+  if(id==='superblackmarket'&&sbmBad(G))return 'wolf';
   return r.camp;
 };
 var seatsOfRole=function(G,id){return seatsList(G).filter(function(n){return G.seats[n]===id;});};
@@ -954,20 +968,41 @@ function pairLabel(G){
   if(cs!=null&&L.indexOf(cs)>=0)return lt==='wolf'?'邱比特配到狼 → 邱比特跟隨狼陣營勝利':'邱比特配到好人 → 邱比特跟隨好人陣營勝利';
   return lt==='wolf'?'2 狼 → 共享狼陣營勝利':(lt==='good'?'2 好人 → 共享好人陣營勝利':'1 狼 1 好人（邱比特沒連自己）→ 情侶＋邱比特成第三方，需屠城才勝');
 }
-function isLoner(G,n){var id=G.seats[n];return !!id&&!!ROLES[id]&&(!!ROLES[id].loner||!!(G.conv&&G.conv.seat===n));}
-function coreWolves(G,d){return wolfGroup(G).filter(function(n){return !isLoner(G,n)&&!deadAtStart(G,n,d);});}
+function isLoner(G,n,d){var id=G.seats[n];if(id==='wolfyounger'&&youngerJoined(G,d==null?(G.day||1):d))return false;return !!id&&!!ROLES[id]&&(!!ROLES[id].loner||!!(G.conv&&G.conv.seat===n));}
+function coreWolves(G,d){return wolfGroup(G).filter(function(n){return !isLoner(G,n,d)&&!deadAtStart(G,n,d);});}
 function coreAliveNow(G){return wolfGroup(G).filter(function(n){return !isLoner(G,n)&&!isDead(G,n);}).length;}
 function lostSkill(G,n){return !!(G.conv&&G.conv.seat===n)&&coreAliveNow(G)===0;}
 function wolfTeam(G,d){var c=coreWolves(G,d);return c.length?c:wolfGroup(G).filter(function(n){return !deadAtStart(G,n,d);});}
+function sbmGifts(G){return (G.sbm&&G.sbm.gifts)||{};}
+function sbmSet(G){var g=sbmGifts(G);return g.seer!=null&&g.poison!=null&&g.gun!=null;}
+function sbmBad(G){if(!sbmSet(G))return false;var g=sbmGifts(G);return ['seer','poison','gun'].every(function(k){var r=ROLES[G.seats[g[k]]];return !(r&&r.camp==='wolf');});}
+function sbmSeat(G){return seatsOfRole(G,'superblackmarket')[0];}
+function sbmHolder(G,g){var s=sbmGifts(G)[g];return s==null?null:s;}
+function holderWolf(G,g){var s=sbmHolder(G,g),r=s!=null?ROLES[G.seats[s]]:null;return !!(r&&r.camp==='wolf');}
+function sbmFirstUse(G,key,before){for(var k=2;k<before;k++){var a=night(G,k).act[key];if(a&&a.t&&a.t.length)return k;}return null;}
+function sbmPoisonState(G,d){
+  var f=sbmFirstUse(G,'sbmpoison',d);
+  if(f==null)return {mode:'fresh',first:null,target:null};
+  if(holderWolf(G,'poison')&&f===d-1)return {mode:'cont',first:f,target:t1(G,f,'sbmpoison')};
+  return {mode:'spent',first:f,target:null};
+}
 function broAlive(G,d){return seatsOfRole(G,'wolfbrother').some(function(n){return !deadAtStart(G,n,d);});}
 function seerVerdict(G,seat,d){
+  if(G.seats[seat]==='superblackmarket'&&d<2)return 'good';
   if(G.seats[seat]==='wolfyounger'&&broAlive(G,d))return 'good';
   if(G.conv&&G.conv.seat===seat&&G.conv.day>=d)return 'good';
   return campOf(G,seat)==='wolf'?'bad':'good';
 }
 function prevExile(G,d){var dd=G.days[d-1];return (d>=2&&dd&&dd.kind==='vote'&&dd.out!=null)?dd.out:null;}
+function youngerJoinNight(G){
+  var ks=Object.keys(G.nights).map(Number).sort(function(a,b){return a-b;});
+  for(var i=0;i<ks.length;i++){var k=ks[i];if(k>=2&&revengeOn(G,k)){var a=night(G,k).act.brothers;if(a&&a.t&&a.t.length)return k;}}
+  return null;
+}
+function youngerJoined(G,d){var k=youngerJoinNight(G);return k!=null&&d>k;}
 function revengeOn(G,d){
   if(d<2||!seatsOfRole(G,'wolfyounger').length)return false;
+  if(seatsOfRole(G,'wolfyounger').every(function(n){return deadAtStart(G,n,d);}))return false;
   return seatsOfRole(G,'wolfbrother').some(function(b){return G.deaths.some(function(x){return x.seat===b&&x.day===d-1;});});
 }
 function mechType(G){
@@ -1024,13 +1059,18 @@ function nightSteps(G,d){
     }
     if(!s.roles.some(function(id){return G.pool[id]>0;}))return;
     var show=true;
-    if(k==='thief'||k==='cupid'||k==='cupidtour'||k==='gconv'||k==='blackmarket')show=(d===1);
+    if(k==='thief'||k==='cupid'||k==='cupidtour'||k==='gconv'||k==='sbm'||k==='sbmtour')show=(d===1);
+    else if(k==='sbmlearn')show=(d===2);
+    else if(k==='sbmseer'||k==='sbmpoison'||k==='sbmgun')show=(d>=2);
+    else if(k==='mechgun')show=(mechType(G)==='gun');
+    else if(k==='blackmarket')show=true;
     else if(k==='convlearn')show=(d===1)||!!G.conv;
-    else if(k==='brothers')show=(d===1||revengeOn(G,d));
-    else if(k==='lucky')show=(d===1||(!!G.lucky&&G.lucky.gift!=='gun'&&!luckyFail(G)));
+    else if(k==='brothers')show=true;
+    else if(k==='lucky')show=(d===1||(!!G.lucky&&G.lucky.seat!=null));
     else if(k==='wolfwitch2')show=(d===1);
     if(!show)return;
     var entry={key:k,kind:s.kind,role:s.role,title:s.title,short:s.short};
+    if(k==='nightmare'){var nr0=G.pool.fear>0?'fear':'nightmare';entry.role=nr0;entry.title=entry.short=ROLES[nr0].name;}
     if(k==='lucky'&&d>=2){deferred=entry;return;}
     if(k==='convlearn'&&d>=2){convDeferred=entry;return;}
     if(k==='wolfwitch'&&d>=2){wwDeferred=entry;return;}
@@ -1061,6 +1101,12 @@ function witchVictims(G,d){
   knifeHits(G,d,sw).forEach(function(h){if(out.indexOf(h.seat)<0)out.push(h.seat);});
   return out;
 }
+function gunGesture(G,d,seat,key){
+  var res=resolveNight(G,d),dying=res.deaths.filter(function(x){return x.seat===seat;})[0];
+  var auto=(dying&&canShoot(G,{seat:seat,cause:dying.cause,day:d,phase:'N'},true)===true)?'O':'X';
+  var a=night(G,d).act[key];
+  return {auto:auto,g:(a&&a.g)||auto,cause:dying?dying.cause:null};
+}
 function hunterGesture(G,d){
   var hs=seatsOfRole(G,'hunter'),nt=night(G,d),res=resolveNight(G,d),ns=rules(G).hunterNoShoot||[];
   var dying=res.deaths.filter(function(x){return hs.indexOf(x.seat)>=0;})[0];
@@ -1071,7 +1117,7 @@ function hunterGesture(G,d){
 function knifeHits(G,d,sw){
   var act=night(G,d).act,h=[];
   var w=t1(G,d,'wolves');
-  var nmT=(d===1)?t1(G,d,'nightmare'):null,nmVoid=(nmT!=null&&G.seats[nmT]==='wolf');
+  var nmT=(d===1)?t1(G,d,'nightmare'):null,nmVoid=(nmT!=null&&campOf(G,nmT)==='wolf');
   if(w!=null&&!nmVoid)h.push({seat:sw(w),src:'wolves'});
   var b=t1(G,d,'brothers');if(b!=null&&revengeOn(G,d))h.push({seat:b,src:'revenge'});
   var m=act.mechwolf;if(m&&m.mode==='knife'&&m.t&&m.t.length&&d>=2&&!mechSpent(G,d))h.push({seat:m.t[0],src:'mech'});
@@ -1106,11 +1152,22 @@ function resolveNight(G,d){
   if(w.poison!=null)poisons.push(sw(w.poison));
   if(mech&&mech.mode==='poison'&&mech.t&&mech.t.length&&d>=2&&!mechSpent(G,d))poisons.push(mech.t[0]);
   var lk=act.lucky;if(lk&&lk.mode==='poison'&&lk.t&&lk.t.length&&d>=2&&!luckyUsed(G,d))poisons.push(lk.t[0]);
+  var slow=null,sp=act.sbmpoison,sph=sbmHolder(G,'poison');
+  if(d>=2&&sp&&sp.t&&sp.t.length&&sph!=null&&alive(sph)){
+    var sps=sbmPoisonState(G,d);
+    if(!holderWolf(G,'poison')){if(sps.mode==='fresh')poisons.push(sp.t[0]);}
+    else if(sps.mode==='fresh')lines.push('毒藥禮物（狼）：開始對 '+sp.t[0]+'號 下慢性毒，明晚再毒同一人才會生效。');
+    else if(sps.mode==='cont'){
+      if(sps.target===sp.t[0]&&alive(sp.t[0]))slow=sp.t[0];
+      else lines.push('毒藥禮物（狼）：沒有連續兩晚毒同一人，慢性毒失效、禮物用完。');
+    }
+  }
   poisons.forEach(function(p){
     if(sleeper===p)lines.push(p+'號被毒，但被攝夢免疫。');
     else if(shield===p){info.shield=true;lines.push(p+'號被毒，被無敵護盾擋下（護盾用掉）。');}
     else{dead[p]='毒';lines.push(p+'號被毒殺。');}
   });
+  if(slow!=null){dead[slow]='慢毒';lines.push('毒藥禮物（狼）：連續兩晚毒 '+slow+'號，慢性毒生效 → 出局（解藥、守衛都無效，封槍）。');}
   var dh=t1(G,d,'demonhunter'),dhSeat=seatsOfRole(G,'demonhunter')[0];
   if(d>=2&&dh!=null&&dhSeat!=null&&alive(dhSeat)){
     var tg=sw(dh);
@@ -1188,15 +1245,25 @@ function addDeath(G,x){
 }
 
 /* ================= 觸發（開槍／警徽）與勝負提示 ================= */
-function canShoot(G,x){
+function sbmGunSeat(G){return (G.sbm&&G.sbm.gifts&&G.sbm.gifts.gun!=null)?G.sbm.gifts.gun:null;}
+function canShoot(G,x,noOv){
   var id=G.seats[x.seat],r=ROLES[id];if(!r)return null;
   var gunLucky=!!(G.lucky&&G.lucky.seat===x.seat&&G.lucky.gift==='gun'&&!luckyFail(G));
   var gunMech=!!(G.mech&&mechType(G)==='gun'&&seatsOfRole(G,'mechwolf')[0]===x.seat);
+  var gunSbm=(sbmGunSeat(G)===x.seat);
   var gun=(id==='hunter'||(r.onDeath&&true));
-  if(!gun&&!gunLucky&&!gunMech)return null;
+  if(!gun&&!gunLucky&&!gunMech&&!gunSbm)return null;
   if(HARD_MUTE.indexOf(x.cause)>=0)return false;
   if(lostSkill(G,x.seat))return false;
-  if(!gun&&gunMech)return (rules(G).hunterNoShoot||[]).indexOf(x.cause)<0;
+  if(!gun){
+    if(!noOv&&x.phase==='N'&&x.cause!=='開槍'){var gk=gunLucky?'lucky':(gunMech?'mechgun':'sbmgun');var ga=night(G,x.day).act[gk];if(ga&&ga.g)return ga.g==='O';}
+    if(gunSbm&&!gunLucky&&!gunMech){
+      if(x.cause==='毒'||x.cause==='自爆')return false;
+      if(x.cause==='刀'&&campOf(G,x.seat)==='wolf')return false;
+      return true;
+    }
+    return (rules(G).hunterNoShoot||[]).indexOf(x.cause)<0;
+  }
   if(id==='hunter'){
     if(x.phase==='N'&&x.cause!=='開槍'){var a=night(G,x.day).act.hunter;if(a&&a.g)return a.g==='O';}
     return (rules(G).hunterNoShoot||[]).indexOf(x.cause)<0;
@@ -1571,7 +1638,7 @@ function tipsHTML(G){
 }
 
 /* --- 夜晚 --- */
-var NOREG={note:1,dream2end:1,convlearn:1,lucky:1,start:1};
+var NOREG={note:1,dream2end:1,convlearn:1,lucky:1,start:1,mechgun:1,sbmlearn:1,sbmtour:1,sbmseer:1,sbmpoison:1,sbmgun:1};
 function handRoleIds(G){
   return Object.keys(G.pool).filter(function(id){return G.pool[id]>0&&ROLES[id]&&id!=='villager';}).sort(function(a,b){
     var ka=ROLES[a].camp==='wolf'&&isTeamRole(a)&&ROLES[a].order==null?40:ordVal(ROLES[a].steps?ROLES[a].steps[0].k:a);
@@ -1624,6 +1691,13 @@ function viewNight(G){
     case 'note':body=stepNote(G,st,d);break;
     case 'brothers':body=stepBrothers(G,d);break;
     case 'mech':body=stepMech(G,d);break;
+    case 'mechgun':body=stepMechGun(G,d);break;
+    case 'sbmlearn':body=stepSbmLearn(G,d);break;
+    case 'sbm':body=stepSbm(G,d);break;
+    case 'sbmtour':body=stepSbmTour(G,d);break;
+    case 'sbmseer':body=stepSbmGift(G,d,'seer');break;
+    case 'sbmpoison':body=stepSbmGift(G,d,'poison');break;
+    case 'sbmgun':body=stepSbmGift(G,d,'gun');break;
     case 'medium':body=stepMedium(G,d);break;
     case 'grave':body=stepGrave(G,d);break;
     case 'dream2':body=stepDream2(G,d);break;
@@ -1663,7 +1737,7 @@ function stepTarget(G,st,d){
   if(st.role==='guard'){var pg=t1(G,d-1,'guard');if(pg!=null){dis.push(pg);notes.push('不能連續守護同一人：昨晚守了 '+pg+' 號。');}}
   if(st.role==='dreamer'){var pd=t1(G,d-1,'dreamer');if(pd!=null){if((a.t||[])[0]===pd)warn.push('⚠ 連續第二晚攝夢 '+pd+' 號 → 該玩家將夢死。');else notes.push('昨晚攝夢：'+pd+' 號（連續攝夢同一人會夢死）。');}}
   if(st.role==='wolfbeauty'){var pw=t1(G,d-1,'wolfbeauty');if(pw!=null){dis.push(pw);notes.push('不能連續兩晚睡同一人：昨晚睡了 '+pw+' 號。');}}
-  if(st.role==='nightmare'){var pn=t1(G,d-1,'nightmare');if(pn!=null){dis.push(pn);notes.push('不能連續兩晚恐懼同一人：昨晚恐懼了 '+pn+' 號。');}}
+  if(st.key==='nightmare'){var pn=t1(G,d-1,'nightmare');if(pn!=null){dis.push(pn);notes.push('不能連續兩晚恐懼同一人：昨晚恐懼了 '+pn+' 號。');}}
   var feared=st.role==='dreamer'&&seats.some(function(n){return isFeared(G,d,n);});
   if(feared)notes.push('夢魘恐懼：攝夢人今晚被恐懼，沒有夢遊者，照常唸台詞並停頓。');
   if(st.role==='cupid'){notes.push('選 2 位玩家連線，可以選自己。');if(picked0(a).length===2)notes.push('配對結果：'+pairLabel(G)+'（依目前登記的身分判斷）。');}
@@ -1685,18 +1759,19 @@ function stepWolves(G,d){
   if(present.bloodmoon)L.push({t:'（身分手勢）血月使者請比小拇指。',soft:true});
   if(hunt){L.push('請互相確認隊友，這一夜不殺人。');L.push(base[base.length-1]);}
   else base.slice(1).forEach(function(x){L.push(x);});
-  var all=wolfGroup(G),core=all.filter(function(n){return !isLoner(G,n);}),coreLive=core.filter(function(n){return !deadAtStart(G,n,d);});
+  var all=wolfGroup(G).filter(function(n){return !(d===1&&G.seats[n]==='superblackmarket');}),core=all.filter(function(n){return !isLoner(G,n,d);}),coreLive=core.filter(function(n){return !deadAtStart(G,n,d);});
   var show=core,notes=[];
   if(d>=2&&!coreLive.length){show=all;notes.push('其他狼人已全數出局：不與狼隊互認的狼（機械狼、狼弟、石像鬼、轉化者）今晚一起在狼人階段睜眼刀人。');}
   else if(all.length>core.length)notes.push('有不與狼隊互認的狼，其他狼人還在時他們不參與這一步。');
   if(present.wolfbrother&&d===1)notes.push('狼兄可在這一步告知其他小狼：狼弟在哪裡。');
+  if(present.wolfyounger&&d>=2&&youngerJoined(G,d)&&!seatsOfRole(G,'wolfyounger').every(function(n){return deadAtStart(G,n,d);}))notes.push('狼弟已入隊：今晚起與狼隊一起睜眼刀人。');
   var notes=notes||[];
   if(present.mechwolf&&d>=2&&!coreLive.length)notes.push('機械狼要在這一步睜眼（他在自己的步驟已被告知）。');
   var info=show.map(function(n){var dd=deadAtStart(G,n,d);return '<span class="si'+(dd?' dead':'')+'"><b>'+n+'</b>號'+esc(R(G.seats[n]).name)+'</span>';}).join('');
   var picked=a.t||[];
   var noKnife=seatsList(G).filter(function(n){return !isDead(G,n)&&R(G.seats[n])&&R(G.seats[n]).noSelfKnife;});
   if(noKnife.length)notes.push('不能自刀：'+noKnife.join('、')+' 號。');
-  if(d===1){var nmFirst=t1(G,d,'nightmare');if(nmFirst!=null&&G.seats[nmFirst]==='wolf')notes.push('夢魘首夜恐懼到其他小狼（'+nmFirst+' 號）：今晚狼人判定空刀，無論剛才選了誰。');}
+  if(d===1){var nmFirst=t1(G,d,'nightmare');if(nmFirst!=null&&campOf(G,nmFirst)==='wolf')notes.push('首夜恐懼到狼人陣營的人（'+nmFirst+' 號）：今晚狼人判定空刀，無論剛才選了誰。');}
   var input=hunt?'':picker(G,{key:'wolves',sel:picked,dis:noKnife,sub:function(n){var r=roleOf(G,n);return r?r.short:'';}})+
     '<div class="btnrow"><button class="btn'+(a.none?' on':'')+'" data-a="none" data-key="wolves">空刀</button><span class="muted">'+(picked.length?'刀：'+picked[0]+' 號':(a.none?'已記錄：空刀':'尚未記錄'))+'</span></div>';
   return stepHead('狼人','wolf',info)+scriptBox(L)+noteBox(notes)+input;
@@ -1756,7 +1831,8 @@ function stepHunter(G,d){
   var lines=[base[0],{t:'（上帝比手勢：'+(hg.g==='O'?'O，可開槍':'X，不可開槍')+'）',soft:true},base[base.length-1]];
   var notes=[];
   if(allDead)notes.push('獵人已出局：仍照常唸台詞並停頓，避免洩漏出局資訊。');
-  if(seats.some(function(n){return isFeared(G,d,n);}))notes.push('夢魘恐懼：獵人今晚若死亡不能開槍。');
+  if(G.lucky&&G.lucky.gift==='gun'&&G.lucky.seat!=null&&!luckyFail(G)&&d===1){var lg=gunGesture(G,d,G.lucky.seat,'lucky');if(lg.auto==='O')notes.push('幸運兒（獵槍）今晚出局且可開槍：天亮公布時，請提醒他可以開槍。');}
+  if(seats.some(function(n){return isFeared(G,d,n);}))notes.push('恐懼：獵人今晚若死亡不能開槍。');
   notes.push('系統預設：'+(hg.auto==='O'?'獵人今晚出局且可開槍 → O':(hg.cause?'獵人今晚因「'+hg.cause+'」出局，槍被悶掉 → X':'獵人今晚沒有出局，不會開槍 → X'))+'；可手動更改。');
   notes.push('本板子的禁槍死因：'+(ns.length?ns.join('、'):'（無）')+'；連帶、殉情、夢殺一律悶槍。');
   return stepHead('獵人','god',seatInfo(G,seats,d))+scriptBox(lines)+noteBox(notes)+
@@ -1802,11 +1878,22 @@ function stepBrothers(G,d){
   var a=night(G,d).act.brothers||{t:[]},bs=seatsOfRole(G,'wolfbrother'),ys=seatsOfRole(G,'wolfyounger'),notes=[];
   var head=stepHead('狼兄弟','wolf',seatInfo(G,bs.concat(ys),d));
   if(d===1){
-    return head+scriptBox(['狼兄、狼弟請睜眼，互相確認身分（不溝通）。','狼兄、狼弟請閉眼。'])+noteBox(['狼兄不能自爆、沒有技能；狼弟不能自爆。','緊接著的狼人階段，狼兄可以告知其他小狼：狼弟在哪裡。']);
+    return head+scriptBox(['狼兄、狼弟請睜眼，互相確認身分（不溝通）。','狼兄、狼弟請閉眼。'])+noteBox(['狼兄不能自爆、不能自刀、沒有技能；狼弟可以自爆。','緊接著的狼人階段，狼兄可以告知其他小狼：狼弟在哪裡。','第 2 晚起，每晚單獨叫狼弟睜眼，用手勢告知能否復仇、是否入隊。']);
   }
-  if(ys.length&&ys.every(function(n){return deadAtStart(G,n,d);}))notes.push('狼弟已出局：仍照常唸台詞並停頓，避免洩漏出局資訊。');
-  notes.push('狼兄已出局，今晚是狼弟的復仇刀（整局 1 次），與狼人照常的刀並行。可被解藥或守衛擋；若同一人被兩刀，只擋 1 刀。');
-  return head+scriptBox(['狼弟請睜眼。','今晚是復仇刀，你要刀誰？','狼弟請閉眼。'])+noteBox(notes)+pickBlock(G,'brothers',a,{none:'不使用復仇刀'});
+  var yDead=ys.length>0&&ys.every(function(n){return deadAtStart(G,n,d);});
+  var rv=revengeOn(G,d),joined=youngerJoined(G,d);
+  var lines=['狼弟請睜眼。',{t:'（手勢：今晚'+(rv?'可以':'不能')+'選擇復仇對象 → '+(rv?'○':'✕')+'）',soft:true},{t:'（手勢：是否入隊 → '+(joined?'○，今晚起和狼隊一起睜眼刀人':'✕，尚未入隊')+'）',soft:true}];
+  if(rv)lines.push('今晚是復仇刀，你要刀誰？（必須選一個目標，不能空刀）');
+  lines.push('狼弟請閉眼。');
+  var body='';
+  if(yDead)notes.push('狼弟已出局：仍照常唸台詞並停頓，避免洩漏出局資訊。');
+  else if(rv){
+    notes.push('狼兄已出局，今晚是狼弟的復仇刀：整局 1 次、必須使用，與狼人照常的刀並行；可被解藥或守衛擋，同一人被兩刀只擋 1 刀。使用後的隔一晚入隊。');
+    body=picker(G,{key:'brothers',sel:a.t||[]})+'<div class="btnrow"><span class="muted">'+((a.t&&a.t.length)?'已記錄：復仇刀 '+a.t[0]+' 號':'尚未記錄')+'</span></div>';
+    if(!(a.t&&a.t.length))notes.push('⚠ 復仇刀必須選一個目標。');
+  }else if(joined)notes.push('狼弟已入隊：今晚也在狼人階段與狼隊一起睜眼刀人。');
+  else notes.push('狼弟尚未入隊：復仇刀發動前，不與狼隊一起睜眼；狼兄出局後的下一個夜晚才能復仇。');
+  return head+scriptBox(lines)+noteBox(notes)+body;
 }
 function stepMech(G,d){
   var a=night(G,d).act.mechwolf||{t:[]},notes=[],head=roleBanner(G,'mechwolf',d),seats=seatsOfRole(G,'mechwolf');
@@ -1823,7 +1910,7 @@ function stepMech(G,d){
   var body='';
   if(ty==null)notes.push('這個身分沒有夜間技能。');
   else if(ty==='gun'){
-    notes.push('學到獵人：不是夜間動作，死亡時（含第 1 天白天被放逐）可開槍；適用悶槍。照常唸台詞、停頓後閉眼即可。');
+    notes.push('學到獵人：死亡時（含第 1 天白天被放逐）可開槍，被毒、殉情等悶槍死因不能開槍。照常唸台詞、停頓後閉眼；開槍手勢在夜晚最後的「機械狼（開槍手勢）」步驟給。');
   }else if(spent){
     notes.push(ty==='shield'?'無敵護盾已成功擋下過 1 次，失效。':(ty==='poison'?'毒藥已使用過。':'覺醒刀已使用過。'));
   }else if(ty==='verify'){
@@ -1838,6 +1925,76 @@ function stepMech(G,d){
     body=pickBlock(G,'mechwolf',a,{none:'不使用',dis:mdis});
   }
   lines.push('機械狼請閉眼。');
+  return head+scriptBox(lines)+noteBox(notes)+body;
+}
+function stepMechGun(G,d){
+  var ms=seatsOfRole(G,'mechwolf'),gg=gunGesture(G,d,ms[0],'mechgun'),md=ms.length>0&&ms.every(function(n){return deadAtStart(G,n,d);});
+  var notes=['機械狼學到獵人：死亡時可開槍，被毒、殉情等悶槍死因不能開槍。'];
+  if(md)notes.push('機械狼已出局：仍照常唸台詞並停頓，避免洩漏出局資訊。');
+  notes.push('系統預設：'+(gg.auto==='O'?'機械狼今晚出局且可開槍 → O':(gg.cause?'機械狼今晚因「'+gg.cause+'」出局，槍被悶掉 → X':'機械狼今晚沒有出局 → X'))+'；可手動更改。');
+  return roleBanner(G,'mechwolf',d)+scriptBox(['機械狼請睜眼。',{t:'（上帝比手勢：'+(gg.g==='O'?'O，可開槍':'X，不可開槍')+'）',soft:true},'機械狼請閉眼。'])+noteBox(notes)+
+    (md?'':'<div class="btnrow"><button class="btn big'+(gg.g==='O'?' on':'')+'" data-a="ggesture" data-k="mechgun" data-g="O">O・可開槍</button><button class="btn big'+(gg.g==='X'?' on':'')+'" data-a="ggesture" data-k="mechgun" data-g="X">X・不可開槍</button></div>');
+}
+function sbmDefs(){return [['seer','查驗'],['poison','毒藥'],['gun','槍牌']];}
+function stepSbm(G,d){
+  var S=sbmGifts(G),bs=sbmSeat(G),notes=[],warn=[];
+  var html=sbmDefs().map(function(g){
+    var dis=[bs].concat(sbmDefs().filter(function(x){return x[0]!==g[0];}).map(function(x){return S[x[0]];})).filter(function(n){return n!=null;});
+    return '<h4>'+g[1]+'禮物'+(S[g[0]]!=null?'：'+S[g[0]]+' 號':'（尚未選擇）')+'</h4>'+picker(G,{a:'sbmGift',d:{g:g[0]},sel:S[g[0]]!=null?[S[g[0]]]:[],dis:dis,allowDead:false});
+  }).join('');
+  if(sbmSet(G))notes.push('三位幸運兒中'+(sbmBad(G)?'沒有狼陣營 → 壞商人（第 2 晚起加入狼隊）':'至少有 1 名狼陣營（含狼弟）→ 好商人')+'。第 2 晚由你用手勢告知超級黑市商人。');
+  else warn.push('三個禮物都要發給不同的人，且不能發給超級黑市商人自己。');
+  return roleBanner(G,'superblackmarket',d)+scriptBox(['超級黑市商人請睜眼。','請把「查驗」「毒藥」「槍牌」三個禮物，分別發給三位不同的人（不能發給自己）。','超級黑市商人請閉眼。'])+noteBox(notes)+noteBox(warn,true)+html;
+}
+function stepSbmTour(G,d){
+  var S=sbmGifts(G),nm={seer:'查驗',poison:'毒藥',gun:'槍牌'},L=['（上帝繞場，依序輕拍三位幸運兒的肩膀，讓他們睜眼得知技能，再閉眼。）'];
+  sbmDefs().forEach(function(g){if(S[g[0]]!=null)L.push({t:S[g[0]]+' 號：你獲得的技能是「'+g[1]+'」。',soft:true});});
+  var notes=['查驗、毒藥：第 2 晚起才能用，整局各 1 次；槍牌：第 1 天白天起生效。','本職是神職的幸運兒，本職和禮物同一晚各用一次。','槍牌：被毒（含慢性毒生效）不能開槍；狼人持槍，自爆不能開槍、自刀（被刀出局）也不能開槍；好人首夜被刀未被救仍可開槍。'];
+  return stepHead('繞場通知幸運兒','god','')+scriptBox(L)+noteBox(notes)+(sbmSet(G)?'':noteBox(['尚未在「超級黑市商人」步驟發完三個禮物。'],true));
+}
+function stepSbmLearn(G,d){
+  var bs=seatsOfRole(G,'superblackmarket'),notes=[],bad=sbmBad(G),dead=bs.length>0&&bs.every(function(n){return deadAtStart(G,n,d);});
+  if(dead)notes.push('超級黑市商人已出局：仍照常唸台詞並停頓，避免洩漏出局資訊。');
+  if(!sbmSet(G))notes.push('⚠ 首夜尚未發完禮物，無法判定好壞。');
+  else notes.push(bad?'三位幸運兒都是好人 → 壞商人：今晚起加入狼隊，在狼人階段與狼隊一起睜眼刀人；不能自爆，可以被自刀，被預言家驗為查殺。':'三位幸運兒中有狼陣營 → 好商人：好人陣營，屠邊算神職。');
+  return roleBanner(G,'superblackmarket',d)+scriptBox(['超級黑市商人請睜眼。',{t:'（上帝比手勢：'+(bad?'向下，你是壞商人':'向上，你是好商人')+'）',soft:true},'超級黑市商人請閉眼。'])+noteBox(notes);
+}
+function stepSbmGift(G,d,g){
+  var s=sbmHolder(G,g),nm={seer:'查驗',poison:'毒藥',gun:'槍牌'}[g]+'幸運兒',key={seer:'sbmseer',poison:'sbmpoison',gun:'sbmgun'}[g];
+  var head=stepHead(nm,'god',s!=null?seatInfo(G,[s],d):'');
+  if(s==null)return head+noteBox(['尚未在首夜發放禮物。'],true);
+  var notes=[],lines=[nm+'請睜眼。'],body='',a=night(G,d).act[key]||{t:[]},dead=deadAtStart(G,s,d),wolf=holderWolf(G,g);
+  if(dead)notes.push('這位幸運兒已出局：仍照常唸台詞並停頓，避免洩漏出局資訊。');
+  notes.push('持有者 '+s+' 號・'+(wolf?'狼陣營':'好人陣營')+'。');
+  if(g==='seer'){
+    var used=sbmFirstUse(G,'sbmseer',d)!=null;
+    if(used)notes.push('查驗禮物已使用過（整局 1 次）。照常唸台詞並停頓。');
+    else if(!dead){
+      lines.push('今晚你要查驗誰？');body=pickBlock(G,key,a,{none:'不查驗'});
+      if(picked0(a).length){var tg=a.t[0];
+        if(wolf)body+='<div class="verdict good">'+tg+' 號：真實身分「'+esc(identityShown(G,tg))+'」</div>';
+        else{var bad=seerVerdict(G,tg,d)==='bad';body+='<div class="verdict '+(bad?'bad':'good')+'">'+tg+' 號：'+(bad?'壞人（拇指向下）':'好人（拇指向上）')+'</div>';if(G.seats[tg]==='wolfyounger'&&broAlive(G,d))notes.push('狼兄還在世：狼弟被驗顯示好人。');}
+      }
+    }
+    notes.push(wolf?'狼人持有：驗到的是真實身分。':'好人持有：只驗好壞。');
+  }else if(g==='poison'){
+    var st=sbmPoisonState(G,d);
+    if(wolf){
+      notes.push('狼人持有：慢性毒。要連續兩晚毒同一人，第二晚結算時生效死亡；開始下毒就算用掉禮物，第二晚沒毒同一人（含對象出局、改毒別人、持有者出局）就失效。解藥救不了、守衛擋不了；兩晚之間被毒者照常行動，被投出去時持槍可以開槍，生效死亡時封槍。');
+      if(st.mode==='cont')notes.push('昨晚已毒 '+st.target+' 號：今晚再毒同一人才會生效；改毒別人或不毒，禮物失效。');
+      if(st.mode==='spent')notes.push('慢性毒已使用或已失效，不能再用。照常唸台詞並停頓。');
+    }else{
+      notes.push('好人持有：一般毒，當晚生效，跟女巫的毒相同。');
+      if(st.mode!=='fresh')notes.push('毒藥禮物已使用過（整局 1 次）。照常唸台詞並停頓。');
+    }
+    if(!dead&&(st.mode==='fresh'||st.mode==='cont')){lines.push('今晚你要毒誰？（不使用請比 X）');body=pickBlock(G,key,a,{none:'不使用'});}
+  }else{
+    var gg=gunGesture(G,d,s,'sbmgun');
+    lines.push({t:'（上帝比手勢：'+(gg.g==='O'?'O，可開槍':'X，不可開槍')+'）',soft:true});
+    notes.push('槍牌：被毒（含慢性毒生效）不能開槍；狼人持槍，自爆或被刀出局都不能開槍。系統預設：'+(gg.auto==='O'?'今晚出局且可開槍 → O':(gg.cause?'今晚因「'+gg.cause+'」出局，槍被悶掉 → X':'今晚沒有出局 → X'))+'；可手動更改。');
+    if(!dead)body='<div class="btnrow"><button class="btn big'+(gg.g==='O'?' on':'')+'" data-a="ggesture" data-k="sbmgun" data-g="O">O・可開槍</button><button class="btn big'+(gg.g==='X'?' on':'')+'" data-a="ggesture" data-k="sbmgun" data-g="X">X・不可開槍</button></div>';
+  }
+  lines.push(nm+'請閉眼。');
   return head+scriptBox(lines)+noteBox(notes)+body;
 }
 function stepMedium(G,d){
@@ -1879,6 +2036,7 @@ function stepDream2End(G,d){
   return roleBanner(G,'dreamer2',d)+scriptBox(lines)+noteBox(notes)+body;
 }
 function stepBM(G,d){
+  if(d>=2){var nn=[];noteDead(G,'blackmarket',d,nn);nn.push('交易只在首夜進行；這一步只是例行朗誦，避免洩漏資訊，黑市商人不能行動。');return roleBanner(G,'blackmarket',d)+scriptBox(['黑市商人請睜眼。','請選擇你要交易的對象。','黑市商人請閉眼。'])+noteBox(nn);}
   var L=G.lucky||{seat:null,gift:null},bs=seatsOfRole(G,'blackmarket'),notes=[],warn=[];
   var gifts=[['seer','預言家查驗'],['poison','女巫毒藥'],['gun','獵人獵槍']];
   if(L.seat!=null&&G.seats[L.seat]){if(luckyFail(G))warn.push('⚠ '+L.seat+' 號是狼人陣營 → 交易失敗，黑市商人第 1 晚出局，幸運兒不會被通知。');else notes.push('交易成功：幸運兒是 '+L.seat+' 號，之後在「幸運兒」步驟睜眼。');}
@@ -1894,8 +2052,16 @@ function stepLucky(G,d){
   if(luckyFail(G))return head+noteBox(['黑市商人選到狼人陣營，交易失敗：幸運兒不睜眼，不需通知。這一步照常停頓即可。'],true);
   if(d===1)return head+scriptBox(['（上帝繞場輕拍幸運兒）幸運兒請睜眼。','你是幸運兒，獲得技能：'+gname+'。'+(L.gift==='gun'?'（死亡時可以開槍，含今晚被狼刀未被救、或明天白天被放逐）':'（第 2 晚起，在夜晚最後單獨睜眼時可使用 1 次）'),'幸運兒請閉眼。'])+noteBox(['若幸運兒本來就是神職，本職照常，禮物技能另外算，不併入本職睜眼。']);
   var a=night(G,d).act.lucky||{t:[]},used=luckyUsed(G,d),notes=[],body='',lines=['幸運兒請睜眼。'];
-  noteDead(G,'lucky',d,notes);
-  if(used){notes.push('幸運兒的技能已使用過（整局 1 次）。照常唸台詞並停頓。');}
+  var ldead=deadAtStart(G,L.seat,d);
+  if(ldead)notes.push('幸運兒已出局：仍照常唸台詞並停頓，避免洩漏出局資訊。');
+  if(L.gift==='gun'){
+    var gg=gunGesture(G,d,L.seat,'lucky');
+    lines.push({t:'（上帝比手勢：'+(gg.g==='O'?'O，可開槍':'X，不可開槍')+'）',soft:true});
+    notes.push('獵槍：死亡時可開槍，被毒殺不能開槍。系統預設：'+(gg.auto==='O'?'幸運兒今晚出局且可開槍 → O':(gg.cause?'幸運兒今晚因「'+gg.cause+'」出局，槍被悶掉 → X':'幸運兒今晚沒有出局 → X'))+'；可手動更改。');
+    if(!ldead)body='<div class="btnrow"><button class="btn big'+(gg.g==='O'?' on':'')+'" data-a="ggesture" data-k="lucky" data-g="O">O・可開槍</button><button class="btn big'+(gg.g==='X'?' on':'')+'" data-a="ggesture" data-k="lucky" data-g="X">X・不可開槍</button></div>';
+  }
+  else if(ldead){}
+  else if(used){notes.push('幸運兒的技能已使用過（整局 1 次）。照常唸台詞並停頓。');}
   else if(L.gift==='seer'){
     lines.push('今晚你要查驗誰？');body=pickBlock(G,'lucky',a,{none:'不查驗'});
     if(picked0(a).length){var s=a.t[0],bad=seerVerdict(G,s,d)==='bad';body+='<div class="verdict '+(bad?'bad':'good')+'">'+s+' 號：'+(bad?'壞人（拇指向下）':'好人（拇指向上）')+'</div>';}
@@ -2094,6 +2260,7 @@ function trigHTML(G){
   var p=pendingTriggers(G);if(!p.length)return '';
   return p.map(function(t){
     var r=ROLES[G.seats[t.seat]];
+    if(t.type==='shoot'&&sbmGunSeat(G)===t.seat&&r)r={name:'槍牌幸運兒（'+r.name+'）'};
     if(t.type==='shoot'&&G.lucky&&G.lucky.seat===t.seat&&G.lucky.gift==='gun'&&G.seats[t.seat]!=='hunter'&&!(r&&r.onDeath))r={name:'幸運兒（獵槍）'};
     if(t.type==='shoot'){
       if(!t.can)return '<div class="card trig"><h3>'+t.seat+' 號 '+esc(r.name)+'因「'+esc(t.cause)+'」出局，槍被悶掉。</h3><p class="muted">不要宣布技能。</p><div class="btnrow" style="margin-top:10px"><button class="btn" data-a="noShoot" data-from="'+t.seat+'">知道了</button></div></div>';
@@ -2147,6 +2314,11 @@ function specialCell(G,d,key){
     var lk=nt&&nt.act.lucky;if(lk&&lk.t&&lk.t.length)return '幸'+(lk.mode==='poison'?'毒':'驗')+lk.t[0];
     return undefined;
   }
+  if(key==='sbm'){
+    if(d===1&&sbmSet(G)){var sg=sbmGifts(G);return '驗'+sg.seer+' 毒'+sg.poison+' 槍'+sg.gun+(sbmBad(G)?'（壞商）':'（好商）');}
+    return undefined;
+  }
+  if(key==='sbmlearn')return (d===2&&sbmSet(G))?(sbmBad(G)?'壞商':'好商'):undefined;
   if(key==='mechwolf'&&d===1&&G.mech){var r=ROLES[G.seats[G.mech.from]];return G.mech.from+(r?r.short:'');}
   return undefined;
 }
@@ -2176,7 +2348,9 @@ function cellText(G,d,key){
     case 'magician':return a.none?'X':(t.length===2?t[0]+'/'+t[1]:'');
     case 'zombie':return a.none?'X':t.join('/');
     case 'dreamer':return a.none?'X':(t.length?'攝'+t[0]:'');
-    case 'fear':return a.none?'不恐':(t.length?'恐'+t[0]:'');
+    case 'fear':case 'nightmare':return a.none?'不恐':(t.length?'恐'+t[0]:'');
+    case 'sbmseer':return a.none?'X':(t.length?'禮驗'+t[0]:'');
+    case 'sbmpoison':return a.none?'X':(t.length?(holderWolf(G,'poison')?'慢毒':'禮毒')+t[0]:'');
   }
   return '';
 }
@@ -2186,7 +2360,7 @@ function shotText(G,n,d){
 }
 function deathsText(G,d,phase){
   var list=G.deaths.filter(function(x){return x.day===d&&x.phase===phase;});
-  var tag={'連帶':'(連)','殉情':'(殉)','夢殺':'(夢)','黑市':'(黑)','騎士驗中':'(騎)','騎士自盡':'(騎自)'};
+  var tag={'連帶':'(連)','殉情':'(殉)','夢殺':'(夢)','慢毒':'(慢)','黑市':'(黑)','騎士驗中':'(騎)','騎士自盡':'(騎自)'};
   var txt=list.map(function(x){return x.cause==='開槍'?'→'+x.seat:(x.cause==='自爆'?x.seat+'爆':x.seat+(tag[x.cause]||''));}).join('・');
   if(phase==='D'){var dd=G.days[d];if(dd&&dd.kind==='idiot')txt=(txt?txt+'・':'')+dd.out+'傻(免死)';}
   return txt;
@@ -2285,7 +2459,7 @@ function rvPretty(G,d,key){
     case 'dreamer':return t.length?{act:'攝夢 '+n(t[0])}:null;
     case 'demonhunter':return t.length?{act:'獵 '+n(t[0])}:null;
     case 'wolfbeauty':return t.length?{act:'魅惑 '+n(t[0])}:null;
-    case 'fear':return t.length?{act:'恐嚇 '+n(t[0])}:null;
+    case 'fear':case 'nightmare':return t.length?{act:'恐懼 '+n(t[0])}:null;
     case 'brothers':return t.length?{act:'復仇 '+n(t[0])}:null;
     case 'gargoyle':case 'wolfwitch':case 'purewhite':case 'medium':{
       if(!t.length)return null;var ir=roleOf(G,t[0]);
@@ -2571,7 +2745,7 @@ ACT.ruleNoShoot=function(ds){mutate(function(G){
 });};
 ACT.start=function(){
   if(!canStart(APP.cur))return;
-  mutate(function(G){syncOrder(G);G.seats={};G.lovers=null;G.thief=null;G.conv=null;G.mech=null;G.lucky=null;G.knight=null;G.extras=[];G.badgeLog=[];G.created=new Date().toISOString();if(!G.watchCode)G.watchCode=genWatchCode();G.phase='play';G.day=1;G.stage='night';G.step=0;G.sh=newSh();G.seatOpen=false;
+  mutate(function(G){syncOrder(G);G.seats={};G.lovers=null;G.thief=null;G.conv=null;G.mech=null;G.lucky=null;G.sbm=null;G.knight=null;G.extras=[];G.badgeLog=[];G.created=new Date().toISOString();if(!G.watchCode)G.watchCode=genWatchCode();G.phase='play';G.day=1;G.stage='night';G.step=0;G.sh=newSh();G.seatOpen=false;
     if(G.dealMode==='phone'){G.stage='deal';G.deal={state:'draft',rev:0,rolls:0,swaps:[],drawer:null,drew:false};doGen(G);}else delete G.deal;});
   APP.ui.tab='play';render();
 };
@@ -2811,6 +2985,7 @@ ACT.witchPoison=function(ds){mutate(function(G){
   var nt=night(G,G.day,true),w=nt.act.witch||{},n=+ds.seat;
   nt.act.witch={save:null,poison:w.poison===n?null:n,pmode:true};
 });};
+ACT.ggesture=function(ds){mutate(function(G){var nt=night(G,G.day,true),a=nt.act[ds.k]||{t:[]};a.g=ds.g;nt.act[ds.k]=a;});};
 ACT.gesture=function(ds){mutate(function(G){night(G,G.day,true).act.hunter={g:ds.g};});};
 ACT.finishNight=function(){mutate(function(G){finishNight(G);});};
 ACT.thOpt=function(ds){mutate(function(G){
@@ -2828,6 +3003,13 @@ ACT.thUndo=function(){mutate(function(G){var th=G.thief;if(!th||!th.chosen)retur
 ACT.mechLearn=function(ds){mutate(function(G){var n=+ds.seat;G.mech={from:n};night(G,1,true).act.mechwolf={t:[],learn:n};});};
 ACT.dz2Acted=function(ds){mutate(function(G){var a=night(G,G.day,true).act.dreamer2;if(!a)return;if(ds.v==='')delete a.acted;else a.acted=ds.v==='1';});};
 ACT.dz2Kill=function(ds){mutate(function(G){var a=night(G,G.day,true).act.dreamer2;if(!a)return;var v=ds.v==='1';if(a.kill===v)delete a.kill;else a.kill=v;});};
+ACT.sbmGift=function(ds){mutate(function(G){
+  var n=+ds.seat,g=ds.g,S=G.sbm=G.sbm||{gifts:{}};S.gifts=S.gifts||{};
+  if(seatsOfRole(G,'superblackmarket').indexOf(n)>=0)return;
+  if(S.gifts[g]===n)delete S.gifts[g];
+  else{Object.keys(S.gifts).forEach(function(k){if(S.gifts[k]===n)delete S.gifts[k];});S.gifts[g]=n;}
+  var gl=S.gifts;night(G,1,true).act.sbm={t:[gl.seer,gl.poison,gl.gun].filter(function(x){return x!=null;}),gifts:JSON.parse(JSON.stringify(gl))};
+});};
 ACT.bmLucky=function(ds){mutate(function(G){var n=+ds.seat,L=G.lucky||{seat:null,gift:null};L.seat=(L.seat===n)?null:n;G.lucky=L;night(G,1,true).act.blackmarket={t:L.seat!=null?[L.seat]:[],gift:L.gift};});};
 ACT.bmGift=function(ds){mutate(function(G){var L=G.lucky||{seat:null,gift:null};L.gift=(L.gift===ds.g)?null:ds.g;G.lucky=L;var a=night(G,1,true).act.blackmarket||{t:[]};a.gift=L.gift;night(G,1,true).act.blackmarket=a;});};
 ACT.gconvPick=function(ds){mutate(function(G){
